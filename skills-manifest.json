@@ -1,11 +1,11 @@
 {
-  "content_sha256": "d633312fda9c3ce9c800600638b3a95257a739d1a1ef6712ce57ba0c9fa1a828",
-  "generated_at": "2026-11-06T07:29:48Z",
+  "content_sha256": "2c1fd0a3bb8e9356fc12bd4031a4ef88c98352cc6c83614b15560dd54a814d02",
+  "generated_at": "2026-11-29T05:38:48Z",
   "repository": "luck-gh/agent-skills",
   "schema_version": 1,
   "skills": {
     "bootstrap-project-context": {
-      "content_sha256": "ac6575009ed55e7ba9e2be22e807914057d5e04b6e9f471e201ac44df7324093",
+      "content_sha256": "df108292744747a7c0de197ed84c350e12b93b374beb6d4d1430e4ac28e63294",
       "files": [
         {
           "path": "README.md",
@@ -13,7 +13,7 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "c1ce1b038d0be32f56ac479f29f7d968f2583509ecb4da482e6bdb643a9861a6"
+          "sha256": "ba4d4cceea81fbdacec6120c6a41774cf43106ef6e630682936be211585291e6"
         },
         {
           "path": "agents/openai.yaml",
@@ -21,7 +21,7 @@
         },
         {
           "path": "references/baseline-initialization.md",
-          "sha256": "b01e3afbf14acfdc0cddfb85eb58a87d1d86caf22a9465fda96af7787c3e6ae9"
+          "sha256": "65bef28d4ff21bf1fc2e9c48316b86011e29b4b3664464f807c9b5fb63614b7c"
         },
         {
           "path": "references/blank-project.md",
@@ -77,7 +77,7 @@
         },
         {
           "path": "references/project-document-contract.md",
-          "sha256": "8258366792de7d6d4e18bdbe6b4449528b85be13a22c7c367db7d9b4d589bbbf"
+          "sha256": "2f79a0b7aff005bb6ceffad14d7d36d499301e7af906fe8084827fcdd59e9763"
         },
         {
           "path": "references/technical-decisions.md",
@@ -363,7 +363,7 @@
       "path": "diagram-codebase"
     },
     "distill-person-thinking": {
-      "content_sha256": "7af99ed6854a4b70882cf619e290fdd485b8b1fd156c1dd30e67434547cfff18",
+      "content_sha256": "24178582dabf11e8a9d5362ce75cacf941fd40a640c2a5276e457867b5e307c2",
       "files": [
         {
           "path": ".gitignore",
@@ -383,7 +383,7 @@
         },
         {
           "path": "SKILL.md",
-          "sha256": "f8440c50f812ef1b1e47c66deed39cecff336cca0f33bd5691da83f07bd44be8"
+          "sha256": "73292b1f856c817d5e2a0469207ea8532f7cd1d32479d5207ef67ec7a807c393"
         },
         {
           "path": "agents/openai.yaml",
@@ -931,7 +931,7 @@
         },
         {
           "path": "references/profile-contract.md",
-          "sha256": "80f9827cabb5be34b4db00dcdfd1f7bfcacf201e25eee559379d702bd4dad44d"
+          "sha256": "a34d7a6d8dc2314f4fefcbf0b4be93ede4e8b2989f7a719c5e97dc29656375e6"
         },
         {
           "path": "references/recommend-mode.md",
@@ -983,7 +983,7 @@
       "path": "markdown-note-format"
     },
     "new-skills": {
-      "content_sha256": "d2c0a624e140c6499468c7950e675eb990f7a3b47e50c5e645300faa8a863cff",
+      "content_sha256": "b5835ec9ae6b78a84ce447ed9c4acf9aae815d20b1d1dd950be875e2a70027b3",
       "files": [
         {
           "path": ".gitignore",
@@ -995,11 +995,11 @@
         },
         {
           "path": "README.md",
-          "sha256": "df09d18df595478a9c8936b9a36e1ab88f39466a1b7ef1c97dca61305d40ca0b"
+          "sha256": "3fd0c34ec58cb27285964fa83cf4811d76d1a20c590bfe1b687cb7963cc18278"
         },
         {
           "path": "SKILL.md",
-          "sha256": "26c0a1fa30faf9bdbbbb646f61b9482bccf426e08797167bc823b4e685088c86"
+          "sha256": "ae69947bab5737578705a2ef301c6906509f8ad5a9fbf40cebd39a6d0d5ead05"
         },
         {
           "path": "agents/openai.yaml",
@@ -1023,7 +1023,7 @@
         },
         {
           "path": "references/validation-contract.md",
-          "sha256": "21278d7542a5a02d416c5ce2fa087a51de0addfe6dec130ff437d371f1fcb73a"
+          "sha256": "99c7d4e11e1ea73165e527115d3ceac0fb9ee7a2fc7c0d58282e439c6de85481"
         },
         {
           "path": "scripts/check_content_style.py",
@@ -1207,5 +1207,5 @@
       "path": "windows-software-install"
     }
   },
-  "snapshot_id": "20261106T072948Z-d633312fda9c3ce9"
+  "snapshot_id": "20261129T053848Z-2c1fd0a3bb8e9356"
 }
