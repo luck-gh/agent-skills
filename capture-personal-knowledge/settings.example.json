@@ -11,5 +11,9 @@
       },
       "format_profile": "plain-v1"
     }
-  ]
+  ],
+  "archive_roots": {
+    "materials": "<absolute-existing-materials-directory>",
+    "tools": "<absolute-existing-tools-directory>"
+  }
 }

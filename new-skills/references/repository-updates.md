@@ -18,7 +18,8 @@ python -X utf8 -B scripts/manage_updates.py check --json
 python -X utf8 -B scripts/manage_updates.py check --force --json
 python -X utf8 -B scripts/manage_updates.py preference --mode check-only --authorized --json
 python -X utf8 -B scripts/manage_updates.py preference --mode ask --authorized --json
-python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <id> --authorized --json
+python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <snapshot-id> --skill <name> --authorized --json
+python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <commit> --repository --authorized --json
 ```
 
 ## State and credentials
@@ -27,11 +28,13 @@ python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <id> --au
 
 ## Modes
 
-当 `physical_root` 位于有效 Git 工作树时使用 Git 模式.`check` 执行 fetch 并比较 upstream;只有分支可 fast-forward,工作区干净,update ID 未变化且用户明确授权时,`apply` 才执行 `git pull --ff-only`.ahead,diverged,detached 或 dirty 状态都不自动修复.
+当 `physical_root` 位于有效 Git 工作树时使用 Git 模式.`check` 执行 fetch 并比较 upstream.先向用户说明整仓变动范围;只有用户明确授权整仓更新时才传 `--repository`,单个 Skill 的授权不能用于 Git 更新.`apply` 重新 fetch 并检查 update ID,工作区和分支关系,将可快进的分支用 `git merge --ff-only <commit>` 更新到这次已取回的获准提交,并核对 HEAD.ahead,diverged,detached 或 dirty 状态都不自动修复.
 
 非 Git 的公共安装使用 `luck-gh/agent-skills` 的 schema v1 manifest.只管理 `.agents/.skill-lock.json` 中来源精确为该仓库,skillPath 为 `<name>/SKILL.md`,并位于 canonical `~/.agents/skills` physical root 的 Skill.检查和升级均校验该路径.自选物理目录的新安装保留完整 Git 仓库,不走公共散目录更新.只更新已安装且哈希变化的 Skill;新增 Skill 只列为 available,retired Skill 只提示而不删除.
 
-没有安装基线,本地内容偏离基线,来源不匹配或目录含链接时阻止覆盖.内容哈希排除 `settings.json`,`tools/local/`,`test-output/` 和 Python/Git 缓存,这些本机状态不构成 Skill 修改.升级前临时备份目标目录,本机 `settings.json` 和 CLI lock;通过固定的 `skills@1.5.21` 和 `--agent universal` 仅替换 canonical 实体,重复 `--skill` 更新变化项,不让安装器自动选择其他宿主.成功后恢复 settings,tools/local 和 test-output,运行 validator,核对 manifest 哈希并写入新基线;失败恢复原目录和 lock.更新包含 `new-skills` 自身时,当前流程结束后提示重启 Agent.
+每个获准的同名更新分别传一个 `--skill <name>`.用户明确授权更新所有同名候选时,逐项列出当时核对过的候选.重新检查时不在 `updates` 中的所选名称,空名单和重复名称都会阻止应用.没有安装基线,本地内容偏离基线,来源不匹配或目录含链接时阻止覆盖.内容哈希排除 `settings.json`,`tools/local/`,`test-output/` 和 Python/Git 缓存.升级前临时备份所选目录,本机 `settings.json` 和 CLI lock;通过固定的 `skills@1.5.21` 和 `--agent universal` 仅替换所选 canonical 实体.成功后恢复 settings,tools/local 和 test-output,运行 validator,核对 manifest 哈希并仅更新所选名称的基线;失败恢复原目录和 lock.更新包含 `new-skills` 自身时,当前流程结束后提示重启 Agent.
+
+应用结果的 `updated` 列出本次成功更新的 Skill,`updates` 列出其余待更新的候选.安装器须保留未选 Skill 的 lock 条目,且所选 Skill 的条目须匹配公共来源与 Skill 路径;校验失败时回滚.
 
 本机目录也须可安全备份:发现链接,reparse 或非普通资源时阻止覆盖并报告,不跟随链接复制外部内容.新包与本机目录位置冲突则失败回滚,不合并未知文件.此限制包括带符号链接的本机工具环境.未绑定实体根的旧基线不直接继承,须在内容匹配当前 manifest 时重新核验建立.
 
@@ -45,7 +48,7 @@ python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <id> --au
 | --- | --- |
 | Git 真源 + 单独 usage root | 沿用干净工作区及 ff-only 门槛更新内容;Git 不维护仓库外链接或被忽略的本机配置.新实体验收后创建/复用新入口,再移除已确认旧链接. |
 | 实体就是 usage root | 直接验证新实体可发现,不创建指向自身的链接.旧路径若为实体目录,不能按链接流程删除. |
-| 公共受管安装 | 同名更新用 `apply`;已确认的改名由 Agent 单独安装新名称并完成下面的公共记录收口.只含改名时 `apply` 的 `no_changes` 不代表已升级. |
+| 公共受管安装 | 同名更新用 `apply`;已确认的改名由 Agent 单独安装新名称并完成下面的公共记录收口.只含改名时直接走改名流程. |
 | 非 Git 且不满足公共纳管条件的自选物理目录 | 不用公共 apply 绕过 root/source/lock 限制.按已授权的普通安装方式取得已核验新实体,再执行入口交接;没有可执行的安装来源或范围时报告未完成. |
 
 普通同名更新也需确认已有入口仍指向当前实体;有效链接不重建.更新前已断链的安装依据当前事实修复,不重复成功的内容更新.完成报告分别给出内容,配置,新入口,旧入口及安装记录的结果;缺任一必需项都不能称整个升级完成.

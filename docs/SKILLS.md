@@ -5,12 +5,14 @@
 | Skill | 用来做什么 |
 | --- | --- |
 | [建立工程化 Agent 开发基线 (bootstrap-project-context)](#bootstrap-project-context) | 整理项目开发规则和文档,让 Agent 知道怎么开发、验证和交接. |
-| [沉淀个人知识 (capture-personal-knowledge)](#capture-personal-knowledge) | 从实践和聊天中提炼可复用经验,判断是否值得保存以及存在哪里. |
+| [沉淀个人知识 (capture-personal-knowledge)](#capture-personal-knowledge) | 提炼经验并保存笔记或记忆,按分类归档资料和工具原包并留下恢复说明. |
 | [架构速览与详解 (diagram-codebase)](#diagram-codebase) | 分析代码或文档,生成可编辑架构图和配套说明. |
 | [人物思维蒸馏与调用 (distill-person-thinking)](#distill-person-thinking) | 整理人物的思考方法,用已有模型分析问题或比较不同思路. |
 | [Markdown 笔记格式候选 (markdown-note-format)](#markdown-note-format) | 整理笔记格式,给出 Markdown 内容和修改建议. |
 | [Skill 生命周期管理 (new-skills)](#new-skills) | 创建、安装、修改和升级 Skill,检查是否符合使用要求. |
-| [任务编排与迭代接力 (orchestrate-tasks)](#orchestrate-tasks) | 默认当前任务拆给内部 Agent 并统一交付;明确要求时委派,拆成 Codex 任务或迭代. |
+| [Office 文档设计 (office-document-design)](#office-document-design) | 沿用客户方案制作可编辑的 Word, Excel 和 PPT, 核对成套交付的一致性. |
+| [任务拆分与编排 (orchestrate-tasks)](#orchestrate-tasks) | 默认当前任务拆给内部 Agent 并统一交付;明确要求时委派,拆成 Codex 任务或迭代. |
+| [UI 设计规范 (personal-ui-style)](#personal-ui-style) | 审查桌面和网页的动态布局、主题与操作，设计、替换和同步品牌 Logo。 |
 | [Windows Codex Shell 诊断 (windows-codex-shell)](#windows-codex-shell) | 排查 Windows 上 Codex 的命令执行、权限和目录链接问题. |
 | [Windows 软件安装与维护 (windows-software-install)](#windows-software-install) | 为 Windows 大型软件规划并执行下载、安装、升级和修复. |
 
@@ -21,6 +23,8 @@
 ## 建立工程化 Agent 开发基线 (bootstrap-project-context)
 
 为新项目或已有代码库建立工程化 Agent 开发基线:明确开发规则,任务与规范的文档分工,按需读取,验证和事实更新流程;也可按明确请求校准项目方向与指定文档.四份基线连接已有任务,架构,日志,测试,Bug 和交付真源,不复制状态或批量建立空模板.初始化仍区分完整,可补齐和冲突;只读判断不写入,不用于普通功能开发或一次性会话总结.
+
+接手客户 Demo 或供应商工程包时,先区分沿现有 Git 代码线维护和完整保留原版并独立开发.独立开发先预览调整前后的两棵两层目录树并确认入口,获准后核对原版完整性和受影响入口,然后按请求在开发根建档.
 
 生成的 AGENTS.md 用短条目表达项目范围,开发边界,验证要求与文档路由,按目标项目证据提炼,不照搬参考项目事实;文档生成后不自动暂存,提交或推送.纠偏默认记录在 PLAN.md,AGENTS.md 只保留稳定规则;复杂跨阶段事项才使用专项文档及指针.只有已确认且仍活动的纠偏能在明确范围内替代具体旧决策,不存在自动获得最高优先级的文件.
 
@@ -46,7 +50,7 @@
 
 ## 沉淀个人知识 (capture-personal-knowledge)
 
-从实施、排障或聊天材料中识别可复用知识,判断应整理成笔记、保存为记忆,还是不保存.关注来源证据、隐私脱敏和写入边界;只维护项目本地经验文档时不需要调用它.
+从实施、排障或聊天材料中识别可复用知识,判断保存为笔记、记忆或不保存;也按现有分类整理资料原包和软件安装包,核验副本并在原位置留恢复说明.笔记、资料和工具使用各自配置范围,保留原包与当前修改;不执行软件安装或工程构建清理.
 
 [使用说明](../capture-personal-knowledge/README.md) | [Agent 执行规则](../capture-personal-knowledge/SKILL.md)
 
@@ -173,7 +177,7 @@
 
 项目自有 Skill 默认在项目的 `skills/<name>` 创建,显式项目内路径优先,已有项目 Skill 原地编辑;不使用全局 settings 或建立用户级发现链接.可明确指定项目 Skill 的 `SKILL.md` 路径调试,遵守相同的内容与验证标准.用户确认项目及 Skill 调试成功后,仍需另行授权提升到系统级;项目资料作为明确输入,不复制事实或暗中依赖项目实现.
 
-升级现有安装遇到明确改名时,同时保留本机配置并完成新旧发现入口交接;公共安装还需核对新基线并收尾旧记录.只查询时报告影响,不自动升级.只更新文件但链接或配置未完成时不会报告整个安装成功.
+查询只报告候选和影响.公共安装可按名称选择一个或多个 Skill 升级;Git 真源升级须授权整个仓库,并快进至已核对的提交.遇到明确改名时保留本机配置,完成新旧发现入口交接;公共安装还需核对新基线并收尾旧记录.
 
 系统安装按 README 接入后,使用这批 Skills 时自动检查 24 小时成功缓存,到期重新校验安装状态并联网检查,发现更新先询问.说“最近不更新,只检查”后继续检查并报告,暂停升级询问;明确要求恢复或升级时再处理.自选磁盘目录保留完整 Git 仓库,安装验收包含基线和实际生效的宿主指令.无人使用时不会自行定时唤醒.
 
@@ -185,9 +189,23 @@
 使用 $new-skills,创建一个名为 review-python-tests 的 Skill,用于审查 Python 单元测试是否遗漏边界条件,不自动修改业务代码.实体目录放在 <Skill 物理根目录>/review-python-tests.完成指令、必要资源和验证,报告结果;本次不安装到 Agent 发现目录,不提交 Git.
 ```
 
+<a id="office-document-design"></a>
+
+## Office 文档设计 (office-document-design)
+
+适用于已有对客方案的手册, 工作簿和汇报材料, 也可按读者和使用场景从零创作. 提供本次开放的事实, 当前规范或获准复用的样稿, 并说明需要交付的格式. 整理样式板时可指定需要续写的对象, 在文件内设置 Word 快速样式库, Excel 命名单元格样式和 PPT 母版版式.
+
+复用个人工程方案时, 可直接说“用测试页记录实测值和复测状态”, “用寄存器字典页整理这份地址映射”, 或“用我的 PPT 风格做产品介绍, 用一页图解释工作原理”. 同一工作簿提供测试与寄存器两个起点, 选需要的页写新材料. 三种格式的可编辑文件均随 Skill 提供, 入口见[基础文档与使用说明](../office-document-design/README.md).
+
+```text
+使用 $office-document-design, 按客户方案更新手册与工作簿, 用同一数据做配套评审页. PPT 没有批准母版, 请标明候选状态.
+```
+
+[使用说明](../office-document-design/README.md) | [Agent 执行规则](../office-document-design/SKILL.md)
+
 <a id="orchestrate-tasks"></a>
 
-## 任务编排与迭代接力 (orchestrate-tasks)
+## 任务拆分与编排 (orchestrate-tasks)
 
 仅显式调用执行编排时派发.默认当前任务担任负责人,按独立成果拆给内部子 Agent,收齐结果后自行整合,验证并统一交付.一次性交互指一个有界交付批次,不省略必要修复或验证,不自动续轮.普通开发,仅讨论和维护 Skill 本身都不触发真实业务编排.
 
@@ -226,6 +244,18 @@ GOAL 默认位于项目根下的 docs/GOAL.md,显式或项目既定入口优先;
 ```
 
 委派后希望负责人独立完成时加“不要拆分”.希望当前任务拆成独立侧栏成果时明确“拆成多个 Codex 任务”,给出成果与数量边界.迭代示例编号不是默认轮数;只需方案时明确“不要派发”.实际创建,消息,Git 和设备操作仍各守宿主授权,安装发现与真实两轮验证按 README 所述边界单独处理.
+
+<a id="personal-ui-style"></a>
+
+## UI 设计规范 (personal-ui-style)
+
+显式调用以审查已有界面或设计新工具。数据刷新时观察单位、分隔符和操作按钮的位置，在窄窗口或大字号下重新验证。普通面板可用实色，需要透出后方内容时评估局部毛玻璃，Windows 原生材质的实现、诊断和验收由同一入口按需提供。需要品牌图标时，可直接使用随包的 HOWE 图标，也可按 Logo 设计规范替换成客户原稿。真实项目与部署位置记在本机使用清单中。
+
+[使用说明](../personal-ui-style/README.md) | [Agent 执行规则](../personal-ui-style/SKILL.md)
+
+```text
+使用 $personal-ui-style 审查仪器读数从 9.99 V 变到 10.00 V 时单位和采集按钮的位置，并将交付包换成我提供的客户 Logo。
+```
 
 <a id="windows-codex-shell"></a>
 

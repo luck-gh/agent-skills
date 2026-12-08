@@ -1,0 +1,4 @@
+interface:
+  display_name: "Office 文档设计"
+  short_description: "沿用对客方案设计成套 Office 文件, 整理样式库和母版, 验证后续编辑"
+  default_prompt: "使用 $office-document-design, 按现行对客方案把这份材料做成可编辑的交付文件, 并核对配套格式的一致性."

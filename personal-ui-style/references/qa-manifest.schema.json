@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://openai.local/build-desktop-glass-ui/qa-manifest.schema.json",
+  "title": "Desktop glass UI QA manifest",
+  "x-glass-source-tree-v1-hard-limits": {
+    "MAX_SOURCE_ENTRIES": 100000,
+    "MAX_SOURCE_DEPTH": 64,
+    "MAX_SOURCE_FILE_BYTES": 536870912,
+    "MAX_SOURCE_TOTAL_BYTES": 2147483648,
+    "MAX_SOURCE_PATH_BYTES": 4096,
+    "MAX_SOURCE_PAYLOAD_BYTES": 67108864
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "run_id", "source", "artifact", "command", "process",
+    "environment", "capabilities", "scope", "matrix", "accessibility", "stability",
+    "evidence", "timestamps", "conclusion", "unverified"
+  ],
+  "properties": {
+    "schema_version": {"const": "glass-qa-manifest-v2"},
+    "run_id": {"type": "string", "pattern": "^glass-qa-[a-z0-9][a-z0-9-]{7,62}$"},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["revision", "dirty", "algorithm", "source_hash"],
+      "properties": {
+        "revision": {"type": "string", "minLength": 1, "maxLength": 200},
+        "dirty": {"type": "boolean"},
+        "algorithm": {"const": "glass-source-tree-v1"},
+        "source_hash": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["build_type", "root", "path", "sha256", "built_at"],
+      "properties": {
+        "build_type": {"type": "string", "enum": ["debug", "release", "other"]},
+        "root": {"$ref": "#/$defs/relativePath"},
+        "path": {"$ref": "#/$defs/relativePath"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "built_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "command": {
+      "type": "object", "additionalProperties": false,
+      "required": ["invocation", "redacted"],
+      "properties": {
+        "invocation": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "redacted": {"const": true}
+      }
+    },
+    "process": {
+      "type": "object", "additionalProperties": false,
+      "required": ["pid", "parent_pid", "started_at"],
+      "properties": {
+        "pid": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "parent_pid": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "started_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "environment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["os", "desktop_shell", "displays", "session", "preferences"],
+      "properties": {
+        "os": {"$ref": "#/$defs/nameVersion"},
+        "desktop_shell": {"$ref": "#/$defs/nameVersion"},
+        "displays": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "items": {"$ref": "#/$defs/display"}
+        },
+        "session": {
+          "type": "object", "additionalProperties": false, "required": ["kind"],
+          "properties": {"kind": {"type": "string", "enum": ["local", "remote"]}}
+        },
+        "preferences": {
+          "type": "object", "additionalProperties": false,
+          "required": ["theme", "contrast", "transparency", "motion"],
+          "properties": {
+            "theme": {"type": "string", "enum": ["light", "dark", "system"]},
+            "contrast": {"type": "string", "enum": ["standard", "high"]},
+            "transparency": {"type": "string", "enum": ["standard", "reduced"]},
+            "motion": {"type": "string", "enum": ["full", "reduced"]}
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object", "additionalProperties": false,
+      "required": ["material", "transparency", "shape"],
+      "properties": {
+        "material": {"allOf": [{"$ref": "#/$defs/capability"}, {"properties": {"mode": {"enum": ["live-scene-behind", "wallpaper-backed", "in-app", "static-degraded", "explicit-capture", "unavailable"]}}}]},
+        "transparency": {"$ref": "#/$defs/capability"},
+        "shape": {"$ref": "#/$defs/capability"}
+      }
+    },
+    "scope": {
+      "type": "object", "additionalProperties": false,
+      "required": ["basis", "states", "dpi_percent"],
+      "properties": {
+        "basis": {"type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S"},
+        "states": {"type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/label"}},
+        "dpi_percent": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"type": "integer", "minimum": 50, "maximum": 800}}
+      }
+    },
+    "matrix": {
+      "type": "array", "minItems": 1, "maxItems": 128,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["state", "dpi_percent", "display_label", "result"],
+        "properties": {
+          "state": {"$ref": "#/$defs/label"},
+          "dpi_percent": {"type": "integer", "minimum": 50, "maximum": 800},
+          "display_label": {"$ref": "#/$defs/label"},
+          "result": {"type": "string", "enum": ["pass", "fail", "incomplete"]}
+        }
+      }
+    },
+    "accessibility": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "standard", "contrast_result", "keyboard_operable", "focus_visible",
+        "non_color_cues", "text_scaling_safe", "reduced_motion",
+        "reduced_transparency", "high_contrast"
+      ],
+      "properties": {
+        "standard": {"const": "WCAG 2.2 AA"},
+        "contrast_result": {"type": "string", "enum": ["pass", "fail", "not-measured"]},
+        "keyboard_operable": {"type": "boolean"},
+        "focus_visible": {"type": "boolean"},
+        "non_color_cues": {"type": "boolean"},
+        "text_scaling_safe": {"type": "boolean"},
+        "reduced_motion": {"$ref": "#/$defs/preferenceApplication"},
+        "reduced_transparency": {"$ref": "#/$defs/preferenceApplication"},
+        "high_contrast": {"$ref": "#/$defs/preferenceApplication"}
+      }
+    },
+    "stability": {
+      "type": "object", "additionalProperties": false,
+      "required": [
+        "timeout_ms", "sample_interval_ms", "max_retries", "total_attempts",
+        "total_wall_budget_ms", "condition", "attempts", "final_state"
+      ],
+      "properties": {
+        "timeout_ms": {"type": "integer", "minimum": 1, "maximum": 120000},
+        "sample_interval_ms": {"type": "integer", "minimum": 10, "maximum": 5000},
+        "max_retries": {"type": "integer", "minimum": 0, "maximum": 5},
+        "total_attempts": {"type": "integer", "minimum": 1, "maximum": 6},
+        "total_wall_budget_ms": {"type": "integer", "minimum": 1, "maximum": 300000},
+        "condition": {"type": "string", "minLength": 1, "maxLength": 1000},
+        "attempts": {
+          "type": "array", "minItems": 1, "maxItems": 6,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["attempt", "started_at", "finished_at", "elapsed_ms", "result"],
+            "properties": {
+              "attempt": {"type": "integer", "minimum": 1, "maximum": 6},
+              "started_at": {"$ref": "#/$defs/timestamp"},
+              "finished_at": {"$ref": "#/$defs/timestamp"},
+              "elapsed_ms": {"type": "integer", "minimum": 0, "maximum": 120000},
+              "result": {"type": "string", "enum": ["stable", "timeout", "unknown"]}
+            }
+          }
+        },
+        "final_state": {
+          "type": "object", "additionalProperties": false,
+          "required": ["state", "generation", "bounds"],
+          "properties": {
+            "state": {"$ref": "#/$defs/label"},
+            "generation": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+            "bounds": {"$ref": "#/$defs/bounds"}
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false,
+      "required": ["root", "screenshots", "traces", "logs"],
+      "properties": {
+        "root": {"$ref": "#/$defs/relativePath"},
+        "screenshots": {"$ref": "#/$defs/evidenceList"},
+        "traces": {"$ref": "#/$defs/evidenceList"},
+        "logs": {"$ref": "#/$defs/evidenceList"}
+      }
+    },
+    "live_scene": {
+      "type": "object", "additionalProperties": false,
+      "required": ["window_structure", "backdrop_owner_hwnd", "ui_hwnd", "checks"],
+      "properties": {
+        "window_structure": {"enum": ["single-window", "dual-window"]},
+        "backdrop_owner_hwnd": {"type": "string", "pattern": "^0x[0-9a-fA-F]{1,16}$"},
+        "ui_hwnd": {"type": "string", "pattern": "^0x[0-9a-fA-F]{1,16}$"},
+        "checks": {
+          "type": "array", "minItems": 1, "maxItems": 7,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["scenario", "result", "evidence_paths"],
+            "properties": {
+              "scenario": {"enum": ["opaque-occlusion", "red-blue-change", "dynamic-content", "app-desktop-boundary", "z-order-change", "wallpaper-leak", "owner-lifecycle"]},
+              "result": {"enum": ["pass", "fail", "incomplete"]},
+              "evidence_paths": {"type": "array", "minItems": 0, "maxItems": 32, "uniqueItems": true, "items": {"$ref": "#/$defs/relativePath"}}
+            }
+          }
+        }
+      }
+    },
+    "timestamps": {
+      "type": "object", "additionalProperties": false,
+      "required": ["run_started_at", "run_finished_at"],
+      "properties": {
+        "run_started_at": {"$ref": "#/$defs/timestamp"},
+        "run_finished_at": {"$ref": "#/$defs/timestamp"}
+      }
+    },
+    "conclusion": {"type": "string", "enum": ["pass", "fail", "incomplete"]},
+    "unverified": {
+      "type": "array", "maxItems": 128,
+      "items": {"type": "string", "minLength": 1, "maxLength": 500}
+    }
+  },
+  "$defs": {
+    "hash": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "timestamp": {"type": "string", "format": "date-time", "pattern": "Z$", "maxLength": 32},
+    "label": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+    "relativePath": {
+      "type": "string", "minLength": 1, "maxLength": 1024,
+      "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f\\u007f]+$"
+    },
+    "nameVersion": {
+      "type": "object", "additionalProperties": false, "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 100},
+        "version": {"type": "string", "minLength": 1, "maxLength": 100}
+      }
+    },
+    "bounds": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": {"type": "integer", "minimum": -1000000, "maximum": 1000000},
+        "y": {"type": "integer", "minimum": -1000000, "maximum": 1000000},
+        "width": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "height": {"type": "integer", "minimum": 1, "maximum": 1000000}
+      }
+    },
+    "display": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "bounds", "dpi_percent"],
+      "properties": {
+        "label": {"$ref": "#/$defs/label"},
+        "bounds": {"$ref": "#/$defs/bounds"},
+        "dpi_percent": {"type": "integer", "minimum": 50, "maximum": 800}
+      }
+    },
+    "capability": {
+      "type": "object", "additionalProperties": false, "required": ["mode", "evidence_level"],
+      "properties": {
+        "mode": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
+        "evidence_level": {"type": "string", "enum": ["runtime-confirmed", "source-confirmed", "static-inference"]}
+      }
+    },
+    "preferenceApplication": {
+      "type": "object", "additionalProperties": false, "required": ["active", "applied"],
+      "properties": {
+        "active": {"type": "boolean"},
+        "applied": {"type": "boolean"}
+      }
+    },
+    "evidenceItem": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "sha256", "captured_at", "run_id", "source_hash", "artifact_sha256", "kind"],
+      "properties": {
+        "path": {"$ref": "#/$defs/relativePath"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "captured_at": {"$ref": "#/$defs/timestamp"},
+        "run_id": {"type": "string", "pattern": "^glass-qa-[a-z0-9][a-z0-9-]{7,62}$"},
+        "source_hash": {"$ref": "#/$defs/hash"},
+        "artifact_sha256": {"$ref": "#/$defs/hash"},
+        "kind": {"enum": ["native-window-still", "native-window-recording", "runtime-trace", "diagnostic-log"]},
+        "started_at": {"$ref": "#/$defs/timestamp"}
+      },
+      "if": {"properties": {"kind": {"const": "native-window-recording"}}},
+      "then": {"required": ["started_at"]},
+      "else": {"not": {"required": ["started_at"]}}
+    },
+    "evidenceList": {
+      "type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/evidenceItem"}
+    }
+  }
+}

@@ -30,7 +30,7 @@ Codex 用户级发现入口为 `%USERPROFILE%\.agents\skills\windows-software-in
 
 显式目录优先.确需默认目录时才按当前架构读取同级 `settings.json` 的 `install_x64` 或 `install_x86`,参见[安全示例](settings.example.json)与[设置规则](references/local-settings.md).目录必须是 D 盘现有绝对物理目录,盘符为可用的本地固定 NTFS 卷,不接受 reparse 或 SUBST.这反映本 Skill 当前路径合同,不是所有 Windows 软件的通用要求;环境不符合时应报告,不自行搬盘或制造 fallback.
 
-只读[目录检查器](scripts/check_install_roots.py)使用 Python 标准库,从 stdin 校验本次需要的字段.本机基线为 CPython 3.12 / Windows x64.实际安装需要软件官方安装器及对应系统能力,不捆绑安装程序,不引入统一第三方安装框架.设置值不授权创建目录或启动安装.
+只读[目录检查器](scripts/check_install_roots.py)使用 Python 标准库,从 stdin 校验本次需要的字段.本机基线为 CPython 3.12 / Windows x64.原生 ARM64 可做规划与只读审计,安装根预检尚未覆盖原生 ARM64,实施前须报告缺口并停止.实际安装需要软件官方安装器及对应系统能力,不捆绑安装程序,不引入统一第三方安装框架.设置值不授权创建目录或启动安装.
 
 ## 流程,输出与常见问题
 

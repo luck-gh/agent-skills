@@ -226,10 +226,14 @@ def evaluate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
 
     authorization = evidence.get("authorization_level", "diagnose_only")
 
-    uac_required = evidence.get("windows_admin_token_required") is True
+    admin_token_required = evidence.get("windows_admin_token_required")
+    uac_required = admin_token_required is True
     uac_confirmed = evidence.get("visible_uac_confirmed") is True
-    if uac_required and authorization == "repair_execution" and not uac_confirmed:
-        safety_blocks.append("visible_uac_confirmation_required")
+    if authorization == "repair_execution":
+        if admin_token_required is None:
+            safety_blocks.append("windows_admin_token_requirement_unspecified")
+        elif uac_required and not uac_confirmed:
+            safety_blocks.append("visible_uac_confirmation_required")
 
     uac_authorization_step: dict[str, Any] | None = None
     if uac_required:
@@ -255,7 +259,7 @@ def evaluate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
     repair_execution_handoff_allowed = (
         authorization == "repair_execution"
         and base_repair_gate_passed
-        and (not uac_required or uac_confirmed)
+        and (admin_token_required is False or (uac_required and uac_confirmed))
     )
 
     if authorization == "diagnose_only":
@@ -311,6 +315,8 @@ def evaluate_evidence(evidence: dict[str, Any]) -> dict[str, Any]:
         next_action = "collect_bounded_direct_evidence"
     elif repair_execution_handoff_allowed:
         next_action = "handoff_to_host_allowed_specialized_executor"
+    elif repair_plan_allowed and authorization == "repair_execution" and admin_token_required is None:
+        next_action = "determine_windows_admin_token_requirement"
     elif repair_plan_allowed:
         next_action = "present_precise_repair_plan_and_wait_for_authorization"
     else:

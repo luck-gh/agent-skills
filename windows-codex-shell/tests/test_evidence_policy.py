@@ -39,6 +39,7 @@ class EvidencePolicyTests(unittest.TestCase):
             "host_action_allowed": True,
             "rollback_basis_recorded": True,
             "post_state_verification_defined": True,
+            "windows_admin_token_required": False,
         }
 
     def completed_validation(self) -> dict[str, object]:
@@ -243,6 +244,30 @@ class EvidencePolicyTests(unittest.TestCase):
         self.assertEqual(
             result["next_action"], "handoff_to_host_allowed_specialized_executor"
         )
+
+    def test_missing_admin_token_requirement_blocks_handoff_even_with_uac(self) -> None:
+        evidence = {
+            **self.repair_ready(),
+            "authorization_level": "repair_execution",
+            "visible_uac_confirmed": True,
+        }
+        del evidence["windows_admin_token_required"]
+        result = evaluate_evidence(evidence)
+        self.assertTrue(result["repair_plan_allowed"])
+        self.assertFalse(result["repair_execution_handoff_allowed"])
+        self.assertIn("windows_admin_token_requirement_unspecified", result["safety_blocks"])
+        self.assertEqual(result["next_action"], "determine_windows_admin_token_requirement")
+
+    def test_required_admin_token_allows_handoff_after_visible_uac(self) -> None:
+        evidence = {
+            **self.repair_ready(),
+            "authorization_level": "repair_execution",
+            "windows_admin_token_required": True,
+            "visible_uac_confirmed": True,
+        }
+        result = evaluate_evidence(evidence)
+        self.assertTrue(result["uac_step_required"])
+        self.assertTrue(result["repair_execution_handoff_allowed"])
 
     def test_all_post_repair_validations_allow_completion(self) -> None:
         result = evaluate_evidence(self.completed_validation())

@@ -1,0 +1,32 @@
+{
+  "logos": {
+    "HOWE": {
+      "source": "assets/HOWE_LOGO.ico",
+      "sha256": "148e0f8a88665884a63d2e89b49ebabc24952547edaafa337e660ac05f77de0f"
+    }
+  },
+  "projects": [
+    {
+      "name": "示例桌面工具",
+      "brand": "HOWE",
+      "root": "D:/Example/DesktopTool",
+      "ui_usage": "已审查读数布局与单位对齐",
+      "logo_files": [
+        "resources/HOWE_LOGO.ico"
+      ]
+    },
+    {
+      "name": "示例站点",
+      "brand": "HOWE",
+      "root": "D:/Example/WebTool",
+      "ui_usage": "尚未审查",
+      "logo_files": [
+        "public/favicon.ico"
+      ],
+      "deployment": {
+        "refresh": "按项目部署说明发布 public 目录",
+        "verify": "从首页读取实际 favicon 地址,核对返回文件和浏览器标签页"
+      }
+    }
+  ]
+}

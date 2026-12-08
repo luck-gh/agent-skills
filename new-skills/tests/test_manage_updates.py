@@ -85,12 +85,18 @@ class UpdateTests(unittest.TestCase):
         physical = base / ".agents" / "skills"
         physical.mkdir(parents=True)
         self._skill(physical, "alpha", "installed")
+        self._write_lock(physical, self._locks("alpha"))
         manifest = self._manifest(physical, ["alpha"])
         opener = mock.Mock(side_effect=lambda *_args, **_kwargs: Response(manifest))
         manager = self.updater.UpdateManager(
-            SKILL_ROOT, state_file=base / "state.json", manifest_opener=opener, lock_entries=self._locks("alpha"),
+            SKILL_ROOT, state_file=base / "state.json", manifest_opener=opener,
         )
         return manager, physical, manifest, opener
+
+    @staticmethod
+    def _write_lock(physical: Path, entries: dict[str, object]) -> None:
+        lock_path = physical.parent / ".skill-lock.json"
+        lock_path.write_text(json.dumps({"version": 3, "skills": entries}), encoding="utf-8")
 
     def _check(self, manager, physical, *, usage=None, force=False, automatic=False):
         with mock.patch.object(self.updater.Path, "home", return_value=physical.parent.parent), mock.patch.object(
@@ -237,9 +243,8 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(self.updater.Path, "home", return_value=physical.parent.parent), mock.patch.object(
                 self.updater, "_run", side_effect=AssertionError("local changes must not install")
             ):
-                result = manager._apply_public(physical, manifest["snapshot_id"])
-            self.assertEqual("attention", result["status"])
-            self.assertEqual("local content differs from the installation baseline", result["blocked"]["alpha"])
+                with self.assertRaisesRegex(self.updater.UpdateError, "not eligible for update: alpha"):
+                    manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
 
     def test_automatic_cli_dispatch_and_network_error_have_no_cache_deadline(self) -> None:
         with mock.patch.object(self.updater.UpdateManager, "check", return_value={"status": "up_to_date"}) as check, \
@@ -253,6 +258,15 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual("error", result["status"])
             self.assertNotIn("next_check_at", result)
             self.assertFalse(result["cached"])
+
+    def test_apply_cli_reports_io_failure_as_json(self) -> None:
+        args = ["apply", "--expected-update-id", "snapshot-2", "--skill", "alpha", "--authorized", "--json"]
+        with mock.patch.object(self.updater.UpdateManager, "apply", side_effect=OSError("lock write failed")), \
+            mock.patch("builtins.print") as output:
+            self.assertEqual(1, self.updater.main(args))
+        result = json.loads(output.call_args.args[0])
+        self.assertEqual("error", result["status"])
+        self.assertEqual("lock write failed", result["error"])
 
     def test_network_failure_is_recorded_and_non_blocking(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
@@ -324,7 +338,7 @@ class UpdateTests(unittest.TestCase):
             manager, physical, _manifest, opener = self._public_fixture(Path(temporary))
             self._check(manager, physical)
             baseline = self.updater.load_state(manager.state_file)["installation_baselines"]["alpha"]
-            manager.lock_entries["other"] = self._locks("other")["other"]
+            self._write_lock(physical, self._locks("alpha", "other"))
             self.assertFalse(self._check(manager, physical)["cached"])
             usage = Path(temporary) / "usage"
             usage.mkdir()
@@ -383,6 +397,7 @@ class UpdateTests(unittest.TestCase):
             self._check(manager, physical)
             second = base / "second" / ".agents" / "skills"
             self._skill(second, "alpha", "installed")
+            self._write_lock(second, self._locks("alpha"))
             manifest["skills"]["alpha"]["content_sha256"] = "a" * 64
             manager.preference("check-only", authorized=True)
             result = self._check(manager, second)
@@ -438,16 +453,15 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual(6, check.call_count)
             self.assertNotIn("https://example.com", manager.state_file.read_text(encoding="utf-8"))
 
-    def test_blocked_apply_returns_attention_without_invoking_installer(self) -> None:
+    def test_blocked_apply_rejects_selection_without_invoking_installer(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             manager, physical, manifest, _opener = self._public_fixture(Path(temporary))
             manifest["skills"]["alpha"]["content_sha256"] = "a" * 64
             with mock.patch.object(self.updater.Path, "home", return_value=physical.parent.parent), mock.patch.object(
                 self.updater, "_run", side_effect=AssertionError("blocked update must not install")
             ):
-                result = manager._apply_public(physical, manifest["snapshot_id"])
-            self.assertEqual("attention", result["status"])
-            self.assertIn("alpha", result["blocked"])
+                with self.assertRaisesRegex(self.updater.UpdateError, "not eligible for update: alpha"):
+                    manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
 
     def test_fresh_install_then_new_release_then_explicit_apply(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
@@ -471,9 +485,9 @@ class UpdateTests(unittest.TestCase):
                 self.updater, "load_settings", return_value=(physical, physical)
             ), mock.patch.object(self.updater, "_git_root", return_value=None), mock.patch.object(self.updater, "_run", side_effect=install):
                 with self.assertRaisesRegex(self.updater.UpdateError, "authorized"):
-                    manager.apply(pending["update_id"], authorized=False)
+                    manager.apply(pending["update_id"], authorized=False, skills=("alpha",))
                 self.assertEqual([], commands)
-                updated = manager.apply(pending["update_id"], authorized=True)
+                updated = manager.apply(pending["update_id"], authorized=True, skills=("alpha",))
             self.assertEqual("updated", updated["status"])
             installer = commands[0]
             self.assertEqual("universal", installer[installer.index("--agent") + 1])
@@ -492,8 +506,76 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(self.updater, "load_settings", return_value=(physical, physical)), mock.patch.object(
                 self.updater, "_git_root", return_value=physical
             ), mock.patch.object(manager, "_apply_git", return_value={"status": "updated"}):
-                self.assertEqual("updated", manager.apply("remote", authorized=True)["status"])
+                with self.assertRaisesRegex(self.updater.UpdateError, "--repository"):
+                    manager.apply("remote", authorized=True, skills=("alpha",))
+                self.assertEqual("updated", manager.apply("remote", authorized=True, repository=True)["status"])
             self.assertIsNone(self.updater.load_state(manager.state_file)["check_result"])
+
+    def test_public_apply_limits_installer_lock_and_baselines_to_authorized_names(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            manager, physical, manifest, _opener = self._public_fixture(base)
+            beta = self._skill(physical, "beta", "old-beta")
+            gamma = self._skill(physical, "gamma", "current-gamma")
+            manifest["skills"]["beta"] = self._manifest(physical, ["beta"])["skills"]["beta"]
+            entries = self._locks("alpha", "beta", "gamma")
+            self._write_lock(physical, entries)
+            lock_path = physical.parent / ".skill-lock.json"
+            self._check(manager, physical)
+            before_lock = lock_path.read_bytes()
+            before_state = manager.state_file.read_bytes()
+            latest = base / "latest"
+            for name in ("alpha", "beta"):
+                self._skill(latest, name, f"new-{name}")
+            manifest["skills"].update(self._manifest(latest, ["alpha", "beta"])["skills"])
+            manifest["skills"].update(self._manifest(physical, ["gamma"])["skills"])
+            commands = []
+            installed_entries = entries
+
+            def install(command, **_kwargs):
+                commands.append(command)
+                if command[0] in {"npx", "npx.cmd"}:
+                    (physical / "alpha" / "SKILL.md").write_text("new-alpha", encoding="utf-8")
+                    self._write_lock(physical, installed_entries)
+                return subprocess.CompletedProcess(command, 0, "", "")
+
+            with mock.patch.object(self.updater.Path, "home", return_value=base), mock.patch.object(
+                self.updater, "load_settings", return_value=(physical, physical)
+            ), mock.patch.object(self.updater, "_git_root", return_value=None), mock.patch.object(
+                self.updater, "_run", side_effect=install
+            ):
+                for skills in ((), ("alpha", "alpha"), ("alpha", "missing"), ("gamma",)):
+                    with self.subTest(skills=skills), self.assertRaises(self.updater.UpdateError):
+                        manager.apply(manifest["snapshot_id"], authorized=True, skills=skills)
+                with self.assertRaises(self.updater.UpdateError):
+                    manager.apply(manifest["snapshot_id"], authorized=True, repository=True)
+                self.assertEqual([], commands)
+                self.assertEqual(before_state, manager.state_file.read_bytes())
+                changed_source = {**entries["alpha"], "source": "other/repository"}
+                for installed_entries, reason in (
+                    (self._locks("alpha"), "outside the authorized selection"),
+                    (self._locks("beta", "gamma"), "no matching public installer lock record: alpha"),
+                    ({**entries, "alpha": changed_source}, "no matching public installer lock record: alpha"),
+                ):
+                    with self.subTest(reason=reason), self.assertRaisesRegex(self.updater.UpdateError, reason):
+                        manager.apply(manifest["snapshot_id"], authorized=True, skills=("alpha",))
+                    self.assertEqual(before_lock, lock_path.read_bytes())
+                    self.assertEqual(before_state, manager.state_file.read_bytes())
+                    self.assertEqual("installed", (physical / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
+                installed_entries = entries
+                commands.clear()
+                updated = manager.apply(manifest["snapshot_id"], authorized=True, skills=("alpha",))
+            self.assertEqual(["alpha"], updated["updated"])
+            self.assertEqual(["beta"], updated["updates"])
+            self.assertEqual(["--skill", "alpha"], commands[0][-2:])
+            self.assertEqual(1, commands[0].count("--skill"))
+            self.assertEqual("old-beta", (beta / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertEqual("current-gamma", (gamma / "SKILL.md").read_text(encoding="utf-8"))
+            self.assertEqual(before_lock, lock_path.read_bytes())
+            self.assertEqual(
+                {"alpha": self.updater.content_hash(latest / "alpha"), "beta": self.updater.content_hash(beta)},
+                self.updater.load_state(manager.state_file)["installation_baselines"],
+            )
 
     def test_public_check_updates_only_clean_managed_installs(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
@@ -562,11 +644,11 @@ class UpdateTests(unittest.TestCase):
             state["installation_root"] = str(physical)
             state["update_preference"] = "check-only"
             self.updater.save_state(state_file, state)
+            self._write_lock(physical, self._locks("new-skills"))
             manager = self.updater.UpdateManager(
                 SKILL_ROOT,
                 state_file=state_file,
                 manifest_opener=lambda *_args, **_kwargs: Response(manifest),
-                lock_entries=self._locks("new-skills"),
             )
 
             def fake_run(command, **_kwargs):
@@ -577,7 +659,7 @@ class UpdateTests(unittest.TestCase):
             with mock.patch.object(self.updater.Path, "home", return_value=fake_home), mock.patch.object(
                 self.updater, "_run", side_effect=fake_run
             ):
-                result = manager._apply_public(physical, "snapshot-2")
+                result = manager._apply_public(physical, "snapshot-2", ("new-skills",))
             self.assertEqual("updated", result["status"])
             self.assertTrue(result["restart_required"])
             self.assertEqual(original_settings, (physical / "new-skills" / "settings.json").read_bytes())
@@ -601,11 +683,11 @@ class UpdateTests(unittest.TestCase):
             state["installation_baselines"] = {"alpha": self.updater.content_hash(old)}
             state["installation_root"] = str(physical)
             self.updater.save_state(state_file, state)
+            self._write_lock(physical, self._locks("alpha"))
             manager = self.updater.UpdateManager(
                 SKILL_ROOT,
                 state_file=state_file,
                 manifest_opener=lambda *_args, **_kwargs: Response(manifest),
-                lock_entries=self._locks("alpha"),
             )
 
             def fail_after_mutation(command, **_kwargs):
@@ -618,8 +700,40 @@ class UpdateTests(unittest.TestCase):
                 self.updater, "_run", side_effect=fail_after_mutation
             ):
                 with self.assertRaises(self.updater.UpdateError):
-                    manager._apply_public(physical, "snapshot-2")
+                    manager._apply_public(physical, "snapshot-2", ("alpha",))
             self.assertEqual("old", (physical / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
+
+    def test_public_apply_rolls_back_installer_and_state_write_os_errors(self) -> None:
+        for stage in ("installer", "state write"):
+            with self.subTest(stage=stage), tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+                base = Path(temporary)
+                manager, physical, manifest, _opener = self._public_fixture(base)
+                self._check(manager, physical)
+                before_state = manager.state_file.read_bytes()
+                lock_path = physical.parent / ".skill-lock.json"
+                before_lock = lock_path.read_bytes()
+                latest = self._skill(base / "latest", "alpha", "new")
+                manifest["skills"]["alpha"]["content_sha256"] = self.updater.content_hash(latest)
+
+                def install(command, **_kwargs):
+                    if command[0] in {"npx", "npx.cmd"}:
+                        (physical / "alpha" / "SKILL.md").write_text("new", encoding="utf-8")
+                        records = self._locks("alpha")
+                        records["alpha"]["installedAt"] = "new"
+                        self._write_lock(physical, records)
+                        if stage == "installer":
+                            raise OSError(stage)
+                    return subprocess.CompletedProcess(command, 0, "", "")
+
+                with mock.patch.object(self.updater.Path, "home", return_value=base), mock.patch.object(
+                    self.updater, "_run", side_effect=install
+                ), mock.patch.object(self.updater.os, "replace", side_effect=OSError("state write")) as replace:
+                    with self.assertRaisesRegex(OSError, stage):
+                        manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
+                    self.assertEqual(int(stage == "state write"), replace.call_count)
+                self.assertEqual("installed", (physical / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
+                self.assertEqual(before_lock, lock_path.read_bytes())
+                self.assertEqual(before_state, manager.state_file.read_bytes())
 
     def test_public_apply_preserves_local_runtime_directories_and_rolls_back_conflicts(self) -> None:
         for conflict in (False, True):
@@ -653,9 +767,9 @@ class UpdateTests(unittest.TestCase):
                 ):
                     if conflict:
                         with self.assertRaisesRegex(self.updater.UpdateError, "conflicts with local runtime"):
-                            manager._apply_public(physical, manifest["snapshot_id"])
+                            manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
                     else:
-                        self.assertEqual("updated", manager._apply_public(physical, manifest["snapshot_id"])["status"])
+                        self.assertEqual("updated", manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))["status"])
                 for relative, data in local_files.items():
                     self.assertEqual(data, (physical / "alpha" / relative).read_bytes())
                 self.assertEqual("installed" if conflict else "new", (physical / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
@@ -675,7 +789,7 @@ class UpdateTests(unittest.TestCase):
                 self.updater, "_is_reparse", side_effect=lambda path: path == local
             ), mock.patch.object(self.updater, "_run", side_effect=AssertionError("must not install")):
                 with self.assertRaisesRegex(self.updater.UpdateError, "linked local installation"):
-                    manager._apply_public(physical, manifest["snapshot_id"])
+                    manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
 
     def test_git_check_relations_and_dirty_state(self) -> None:
         root = Path("C:/repo")
@@ -723,6 +837,23 @@ class UpdateTests(unittest.TestCase):
         ):
             with self.assertRaises(self.updater.UpdateError):
                 manager._apply_git(Path("C:/repo"), "id")
+
+    def test_git_apply_pins_fetched_commit_and_checks_head(self) -> None:
+        manager = object.__new__(self.updater.UpdateManager)
+        root = Path("C:/repo")
+        status = {"update_id": "id", "dirty": False, "status": "update_available"}
+        with mock.patch.object(self.updater, "git_check", return_value=status), mock.patch.object(
+            self.updater, "_run", return_value=subprocess.CompletedProcess([], 0)
+        ) as run, mock.patch.object(self.updater, "_git_value", return_value="id") as value:
+            with self.assertRaisesRegex(self.updater.UpdateError, "upstream changed"):
+                manager._apply_git(root, "stale")
+            run.assert_not_called()
+            self.assertEqual("updated", manager._apply_git(root, "id")["status"])
+            run.assert_called_once_with(["git", "-C", str(root), "merge", "--ff-only", "id"])
+            value.assert_called_once_with(root, "rev-parse", "HEAD")
+            value.return_value = "unexpected"
+            with self.assertRaisesRegex(self.updater.UpdateError, "HEAD does not match"):
+                manager._apply_git(root, "id")
 
     def _retire_fixture(self, base: Path):
         physical = base / ".agents" / "skills"

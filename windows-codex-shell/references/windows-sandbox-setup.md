@@ -62,7 +62,7 @@ Codex sandbox 账户已经获得所需 ACE
 - 已记录修复前 Owner 和 DACL,并区分普通文件写权限与 `WRITE_DAC`.
 - 目标是经过解析和验证的单一精确工作区根目录;拒绝盘符根目录,用户目录,WindowsApps,相对路径,未解析变量,通配符和范围不明的路径.
 - 宿主规则允许该动作,方法具有明确 post-state 验证和基于修复前 ACL 的回滚依据.
-- 已确定外部执行只是离开 Codex sandbox,还是确实需要 Windows 管理员令牌.`require_escalated` 成功不等于获得管理员令牌,更不等于 ACL 已改变.
+- 已确定外部执行只是离开 Codex sandbox,还是确实需要 Windows 管理员令牌.提交给证据分类工具时,用 `windows_admin_token_required: false` 或 `true` 记录结论;缺少该字段时停在非执行方案,先补证据.为 `true` 时,必须有 `visible_uac_confirmed: true` 才能交接执行.`require_escalated` 成功不等于获得管理员令牌,更不等于 ACL 已改变.
 
 本 Skill 默认采用以下执行边界:
 

@@ -275,8 +275,11 @@ def preflight_collection(
 
 def validate_variables(value: Any, *, check_locations: bool = True) -> tuple[CollectionConfig, ...]:
     _bounded(value)
-    if not isinstance(value, dict) or set(value) != {"collections"}:
+    if not isinstance(value, dict) or "collections" not in value or set(value) - {"collections", "archive_roots"}:
         raise _invalid()
+    if "archive_roots" in value:
+        # 笔记任务只检查归档配置的结构, 不探测未使用的资料库或工具库.
+        validate_archive_roots(value["archive_roots"], check_locations=False)
     raw_collections = value["collections"]
     if not isinstance(raw_collections, list) or not 1 <= len(raw_collections) <= MAX_COLLECTIONS:
         raise _invalid()
@@ -349,6 +352,41 @@ def validate_variables(value: Any, *, check_locations: bool = True) -> tuple[Col
     return result
 
 
+def validate_archive_roots(
+    value: Any, *, kind: str | None = None, check_locations: bool = True,
+) -> dict[str, str]:
+    """校验两类归档位置; 指定 kind 时只检查该位置的实际可用性."""
+    try:
+        _bounded(value)
+        if not isinstance(value, dict) or set(value) != {"materials", "tools"}:
+            raise _invalid()
+        if kind not in {None, "materials", "tools"}:
+            raise _invalid()
+        roots: dict[str, str] = {}
+        for label in ("materials", "tools"):
+            root_value = value[label]
+            if not isinstance(root_value, str) or not root_value or _control(root_value):
+                raise _invalid()
+            path = Path(root_value)
+            if not path.is_absolute() or ".." in path.parts:
+                raise _invalid()
+            roots[label] = root_value
+        if _same_path(Path(roots["materials"]), Path(roots["tools"])):
+            raise _invalid()
+        selected = (kind,) if kind is not None else ("materials", "tools")
+        if check_locations:
+            for label in selected:
+                roots[label] = _available_root(roots[label])
+                if not os.access(roots[label], os.R_OK | os.X_OK):
+                    raise _unavailable()
+        return {label: roots[label] for label in selected}
+    except CollectionConfigurationError as error:
+        payload = {**error.payload, "variable": "archive_roots"}
+        if payload.get("error") == "invalid_collections":
+            payload["error"] = "invalid_archive_roots"
+        raise CollectionConfigurationError(error.code, payload) from None
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self, message: str) -> None:
         del message
@@ -374,10 +412,6 @@ def main(argv: list[str] | None = None) -> int:
         variables = parse_json(sys.stdin.buffer.read(MAX_INPUT_BYTES + 1))
         collections = validate_variables(variables)
     except CollectionConfigurationError as error:
-        _emit(error.payload)
-        return error.code
-    except Exception:
-        error = _invalid()
         _emit(error.payload)
         return error.code
     _emit({"status": "ok", "namespace_version": NAMESPACE_VERSION, "collection_count": len(collections)})

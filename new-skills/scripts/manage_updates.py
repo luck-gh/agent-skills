@@ -5,7 +5,7 @@
   check --automatic --json
   check --force --json
   preference --mode ask|check-only --authorized --json
-  apply --expected-update-id <id> --authorized --json
+  apply --expected-update-id <id> (--skill <name> [...] | --repository) --authorized --json
   retire --old-skill <old> --replacement-skill <new> --expected-update-id <id> --authorized --json
 
 脚本使用 Python 标准库.它在 Git 真源模式中只允许 fast-forward 更新,在公共
@@ -368,6 +368,7 @@ def public_check(
     state: dict[str, object],
     *,
     lock_entries: dict[str, object] | None = None,
+    record_baselines: bool = True,
 ) -> dict[str, object]:
     entries = _lock_entries() if lock_entries is None else lock_entries
     baselines = state["installation_baselines"]
@@ -391,7 +392,8 @@ def public_check(
         current_hashes[name] = current
         baseline = baselines.get(name)
         if current == latest:
-            baselines[name] = latest
+            if record_baselines:
+                baselines[name] = latest
         elif baseline is None:
             blocked[name] = "installation baseline is missing"
         elif current != baseline:
@@ -559,19 +561,25 @@ class UpdateManager:
         save_state(self.state_file, state)
         return {"schema_version": SCHEMA_VERSION, "status": "preference_saved", "update_preference": mode}
 
-    def apply(self, expected_update_id: str, *, authorized: bool) -> dict[str, object]:
+    def apply(
+        self, expected_update_id: str, *, authorized: bool, skills: tuple[str, ...] = (), repository: bool = False
+    ) -> dict[str, object]:
         if not authorized:
             raise UpdateError("apply requires --authorized")
         physical_root, _ = load_settings(self.skill_root)
         root = _git_root(physical_root)
         if root is not None:
+            if not repository or skills:
+                raise UpdateError("git apply requires explicit --repository authorization")
             state = load_state(self.state_file)
             result = self._apply_git(root, expected_update_id)
             if result["status"] == "updated":
                 state["check_result"] = None
                 save_state(self.state_file, state)
             return result
-        return self._apply_public(physical_root, expected_update_id)
+        if repository or not skills:
+            raise UpdateError("public apply requires the exact authorized --skill names")
+        return self._apply_public(physical_root, expected_update_id, skills)
 
     def retire(
         self,
@@ -678,12 +686,16 @@ class UpdateManager:
             return {**status, "status": "no_changes"}
         if status["status"] != "update_available":
             raise UpdateError(f"git branch is not fast-forwardable: {status['status']}")
-        result = _run(["git", "-C", str(root), "pull", "--ff-only"])
+        result = _run(["git", "-C", str(root), "merge", "--ff-only", expected])
         if result.returncode != 0:
-            raise UpdateError((result.stderr.strip() or "git pull --ff-only failed")[:500])
-        return {**status, "status": "updated", "changed_paths": status["changed_paths"]}
+            raise UpdateError((result.stderr.strip() or "git merge --ff-only failed")[:500])
+        if _git_value(root, "rev-parse", "HEAD") != expected:
+            raise UpdateError("git HEAD does not match the authorized commit after fast-forward")
+        return {**status, "status": "updated"}
 
-    def _apply_public(self, physical_root: Path, expected: str) -> dict[str, object]:
+    def _apply_public(self, physical_root: Path, expected: str, skills: tuple[str, ...]) -> dict[str, object]:
+        if len(set(skills)) != len(skills):
+            raise UpdateError("public apply requires unique authorized --skill names")
         canonical = (Path.home() / ".agents" / "skills").resolve(strict=False)
         if physical_root != canonical:
             raise UpdateError(f"public updates require canonical physical_root {canonical}")
@@ -692,15 +704,18 @@ class UpdateManager:
         manifest = fetch_manifest(self.manifest_opener)
         if manifest["snapshot_id"] != expected:
             raise UpdateError("public snapshot changed after check; run check again")
+        previous_lock = _lock_entries()
         status = public_check(
             physical_root,
             manifest,
             state,
-            lock_entries=self.lock_entries,
+            lock_entries=previous_lock,
+            record_baselines=False,
         )
-        updates = status["updates"]
-        if not updates:
-            return {**status, "status": "attention" if status["status"] == "attention" else "no_changes"}
+        invalid = sorted(set(skills) - set(status["updates"]))
+        if invalid:
+            raise UpdateError(f"authorized skills are not eligible for update: {', '.join(invalid)}")
+        updates = sorted(skills)
         lock_path = Path.home() / ".agents" / ".skill-lock.json"
         npx = "npx.cmd" if os.name == "nt" else "npx"
         with tempfile.TemporaryDirectory(prefix="new-skills-update-") as temporary:
@@ -713,14 +728,15 @@ class UpdateManager:
                 pending = [target]
                 while pending:
                     directory = pending.pop()
-                    for entry in os.scandir(directory):
-                        path = Path(entry.path)
-                        if entry.is_symlink() or _is_reparse(path):
-                            raise UpdateError(f"linked local installation cannot be backed up: {path}")
-                        if entry.is_dir(follow_symlinks=False):
-                            pending.append(path)
-                        elif not entry.is_file(follow_symlinks=False):
-                            raise UpdateError(f"non-regular local installation resource: {path}")
+                    with os.scandir(directory) as entries:
+                        for entry in entries:
+                            path = Path(entry.path)
+                            if entry.is_symlink() or _is_reparse(path):
+                                raise UpdateError(f"linked local installation cannot be backed up: {path}")
+                            if entry.is_dir(follow_symlinks=False):
+                                pending.append(path)
+                            elif not entry.is_file(follow_symlinks=False):
+                                raise UpdateError(f"non-regular local installation resource: {path}")
                 for relative in PRESERVED_LOCAL_DIRECTORIES:
                     local_directory = target / relative
                     if local_directory.exists() and not local_directory.is_dir():
@@ -737,11 +753,18 @@ class UpdateManager:
             command = [npx, f"skills@{INSTALLER_VERSION}", "add", PUBLIC_REPOSITORY, "-g", "-y", "--agent", "universal"]
             for name in updates:
                 command.extend(["--skill", name])
-            result = _run(command)
             try:
+                result = _run(command)
                 if result.returncode != 0:
                     raise UpdateError((result.stderr.strip() or "skills installer failed")[:500])
+                current_lock = _lock_entries()
+                if {name: entry for name, entry in previous_lock.items() if name not in updates} != {
+                    name: entry for name, entry in current_lock.items() if name not in updates
+                }:
+                    raise UpdateError("skills installer changed lock records outside the authorized selection")
                 for name in updates:
+                    if not _source_is_public(current_lock.get(name), name):
+                        raise UpdateError(f"updated skill has no matching public installer lock record: {name}")
                     # 先确认新实体与父目录没有链接,再恢复本机文件.
                     if content_hash(physical_root / name) != manifest["skills"][name]["content_sha256"]:
                         raise UpdateError(f"updated content hash mismatch: {name}")
@@ -776,7 +799,11 @@ class UpdateManager:
                     if actual != expected_hash:
                         raise UpdateError(f"updated content hash mismatch: {name}")
                     state["installation_baselines"][name] = actual
-            except Exception:
+                state["public_snapshot_id"] = manifest["snapshot_id"]
+                state["failure_summary"] = None
+                state["check_result"] = None
+                save_state(self.state_file, state)
+            except (OSError, UpdateError):
                 for name in updates:
                     target = physical_root / name
                     _remove_tree_object(target)
@@ -788,14 +815,11 @@ class UpdateManager:
                 elif not had_lock and lock_path.is_file():
                     lock_path.unlink()
                 raise
-        state["public_snapshot_id"] = manifest["snapshot_id"]
-        state["failure_summary"] = None
-        state["check_result"] = None
-        save_state(self.state_file, state)
         return {
             **status,
             "status": "updated",
             "updated": updates,
+            "updates": [name for name in status["updates"] if name not in skills],
             "restart_required": "new-skills" in updates,
         }
 
@@ -813,6 +837,9 @@ def _parser() -> argparse.ArgumentParser:
     preference.add_argument("--json", action="store_true", required=True)
     apply = commands.add_parser("apply")
     apply.add_argument("--expected-update-id", required=True)
+    scope = apply.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--skill", action="append", default=[])
+    scope.add_argument("--repository", action="store_true")
     apply.add_argument("--authorized", action="store_true", required=True)
     apply.add_argument("--json", action="store_true", required=True)
     retire = commands.add_parser("retire")
@@ -831,12 +858,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "check":
             payload = manager.check(force=args.force, automatic=args.automatic)
         elif args.command == "apply":
-            payload = manager.apply(args.expected_update_id, authorized=args.authorized)
+            payload = manager.apply(
+                args.expected_update_id, authorized=args.authorized, skills=tuple(args.skill), repository=args.repository
+            )
         elif args.command == "preference":
             payload = manager.preference(args.mode, authorized=args.authorized)
         else:
             payload = manager.retire(args.old_skill, args.replacement_skill, args.expected_update_id, authorized=args.authorized)
-    except UpdateError as error:
+    except (UpdateError, OSError) as error:
         payload = {"schema_version": SCHEMA_VERSION, "status": "error", "error": str(error)}
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return 1 if payload["status"] == "error" else 0

@@ -1,4 +1,4 @@
 interface:
   display_name: "建立工程化 Agent 开发基线"
-  short_description: "建立开发规则,工程文档分工及验证维护流程,或按明确请求校准项目方向与文档"
+  short_description: "建立 Agent 开发基线,规划接手时的原版保留与独立开发目录,或校准项目文档"
   default_prompt: "使用 $bootstrap-project-context 按我的请求建立工程化 Agent 开发基线,复用项目文档真源并生成简短开发规则与按需读取入口,或显式校准指定文档;仅要求分析时不写入,不继续编码,不自动提交."

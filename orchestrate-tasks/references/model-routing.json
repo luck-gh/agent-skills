@@ -9,8 +9,8 @@
   },
   "models": [
     {
-      "model_id": "gpt-6-astra",
-      "display_name": "GPT-6 Astra",
+      "model_id": "gpt-6.2-astra",
+      "display_name": "GPT-6.2 Astra",
       "level_ids": [
         "L4"
       ],
@@ -18,18 +18,24 @@
         "strategic-control",
         "cross-branch-decision",
         "high-risk-reasoning",
-        "ambiguous-problem-solving"
+        "ambiguous-problem-solving",
+        "complex-debugging",
+        "complex-review",
+        "dependency-integration",
+        "multi-source-analysis"
       ],
       "default_reasoning_profile_id": "deep",
       "availability": "schema-gated",
       "source_ids": [
         "runtime-contract",
+        "official-gpt-6-2-release",
+        "official-model-selection",
         "local-routing-policy"
       ]
     },
     {
-      "model_id": "gpt-6.1-sol",
-      "display_name": "GPT-6.1 Sol",
+      "model_id": "gpt-6.2-sol",
+      "display_name": "GPT-6.2 Sol",
       "level_ids": [
         "L2",
         "L3"
@@ -37,18 +43,23 @@
       "task_profile_ids": [
         "branch-coordination",
         "dependency-integration",
+        "complex-debugging",
         "complex-review",
+        "multi-source-analysis",
         "browser-debugging",
         "read-only-code-exploration",
         "targeted-code-change",
         "focused-refactor-test",
-        "granular-ui-iteration"
+        "granular-ui-iteration",
+        "source-grounded-writing"
       ],
-      "default_reasoning_profile_id": "deep",
+      "default_reasoning_profile_id": "balanced",
       "availability": "schema-gated",
       "source_ids": [
         "runtime-contract",
+        "official-gpt-6-2-release",
         "official-subagent-model-guidance",
+        "official-model-selection",
         "local-routing-policy"
       ]
     },
@@ -95,6 +106,7 @@
       "source_ids": [
         "runtime-contract",
         "official-subagent-model-guidance",
+        "official-model-selection",
         "local-routing-policy"
       ]
     }
@@ -114,6 +126,11 @@
       "source_id": "official-model-selection",
       "kind": "official-documentation",
       "location": "https://learn.chatgpt.com/docs/model-selection"
+    },
+    {
+      "source_id": "official-gpt-6-2-release",
+      "kind": "official-documentation",
+      "location": "https://learn.chatgpt.com/docs/whats-new/gpt-62-astra-sol"
     },
     {
       "source_id": "local-routing-policy",

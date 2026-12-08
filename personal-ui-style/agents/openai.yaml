@@ -1,0 +1,7 @@
+interface:
+  display_name: "UI 设计规范"
+  short_description: "审查布局与主题,按需选用 Windows 毛玻璃,设计与同步品牌 Logo"
+  default_prompt: "使用 $personal-ui-style 审查当前界面,沿用现有风格,检查数据刷新和连续操作时哪些控件会移动."
+
+policy:
+  allow_implicit_invocation: false
