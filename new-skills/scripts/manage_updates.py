@@ -17,6 +17,7 @@ settings 保留,失败回滚和自更新提示.显式 retire 只收尾已完成�
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
@@ -26,10 +27,11 @@ import stat
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from pathlib import Path
-from typing import Callable
-from urllib.error import URLError
+from typing import Callable, Iterator
 from urllib.request import Request, urlopen
 
 
@@ -38,9 +40,9 @@ PUBLIC_REPOSITORY = "luck-gh/agent-skills"
 MANIFEST_URL = "https://raw.githubusercontent.com/luck-gh/agent-skills/main/skills-manifest.json"
 INSTALLER_VERSION = "1.5.21"
 TTL = timedelta(hours=24)
-IGNORED_NAMES = {"settings.json", "__pycache__", ".pytest_cache", ".git", "test-output"}
+NETWORK_TIMEOUT = 15
+PYTHON_CACHE_DIRECTORIES = {"__pycache__", ".pytest_cache"}
 IGNORED_SUFFIXES = {".pyc", ".pyo"}
-PRIVATE_RELATIVE_DIRECTORIES = {("tools", "local")}
 PRESERVED_LOCAL_DIRECTORIES = (Path("tools/local"), Path("test-output"))
 
 
@@ -48,18 +50,56 @@ class UpdateError(RuntimeError):
     """表示检查,来源或升级安全契约不成立."""
 
 
+class StateBusy(UpdateError):
+    """另一进程正在检查或修改同一份用户状态."""
+
+
+@contextmanager
+def _state_lock(path: Path) -> Iterator[None]:
+    """串行化状态的读取,决策与写回.关闭句柄即释放锁,进程退出不留占用."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # 状态文件会被原子替换,必须锁定同目录下身份稳定的文件.
+    with path.with_suffix(".lock").open("a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            raise StateBusy("update state is busy; retry after the current operation finishes") from error
+        yield
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _xdg_state_home() -> Path | None:
+    value = os.environ.get("XDG_STATE_HOME")
+    if not value:
+        return None
+    if not Path(value).is_absolute():
+        raise UpdateError("XDG_STATE_HOME must be an absolute directory")
+    return Path(value)
 
 
 def state_path() -> Path:
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA")
-        if not base:
-            raise UpdateError("LOCALAPPDATA is required for update state")
-        return Path(base) / "new-skills" / "update-state.json"
-    base = os.environ.get("XDG_STATE_HOME")
-    return (Path(base) if base else Path.home() / ".local" / "state") / "new-skills" / "update-state.json"
+        if not base or not Path(base).is_absolute():
+            raise UpdateError("LOCALAPPDATA must be an absolute directory for update state")
+        root = Path(base)
+    else:
+        root = _xdg_state_home() or Path.home() / ".local" / "state"
+    return root / "new-skills" / "update-state.json"
 
 
 def _empty_state() -> dict[str, object]:
@@ -114,6 +154,8 @@ def load_state(path: Path) -> dict[str, object]:
         raise UpdateError("update state has an invalid cache context")
     result = clean["check_result"]
     if result is not None:
+        if result.get("schema_version") != SCHEMA_VERSION:
+            raise UpdateError("cached check result must use schema_version 1")
         if context is None or result.get("mode") != context["mode"] or not isinstance(result.get("update_id"), str):
             raise UpdateError("cached check result does not match its context")
         if result["mode"] == "public" and (
@@ -135,11 +177,8 @@ def save_state(path: Path, payload: dict[str, object]) -> None:
         with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(encoded)
         os.replace(temporary, path)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
+    except (OSError, UnicodeError):
+        Path(temporary).unlink(missing_ok=True)
         raise
 
 
@@ -212,15 +251,15 @@ def _run(command: list[str], *, cwd: Path | None = None) -> subprocess.Completed
 
 
 def _git_root(physical_root: Path) -> Path | None:
-    result = _run(["git", "-C", str(physical_root), "rev-parse", "--show-toplevel"])
-    if result.returncode != 0:
-        return None
+    # 共享安装目录可能位于用户的其他仓库中,不能向上发现并 fetch 该仓库.
     try:
-        root = Path(result.stdout.strip()).resolve(strict=True)
-        physical_root.relative_to(root)
-    except (OSError, ValueError):
+        (physical_root / ".git").lstat()
+    except FileNotFoundError:
         return None
-    return root
+    root = _git_value(physical_root, "rev-parse", "--show-toplevel")
+    if Path(root).resolve(strict=True) != physical_root:
+        raise UpdateError("git worktree root must equal physical_root")
+    return physical_root
 
 
 def _git_value(root: Path, *arguments: str) -> str:
@@ -231,21 +270,43 @@ def _git_value(root: Path, *arguments: str) -> str:
     return result.stdout.strip()
 
 
+def _git_fetch(root: Path) -> None:
+    """更新检查不等候交互登录,也不把可能带凭据的远端错误写入用户状态."""
+
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "-c", "credential.interactive=false", "fetch", "--quiet"],
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=NETWORK_TIMEOUT, check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise UpdateError(f"git fetch timed out after {NETWORK_TIMEOUT} seconds") from error
+    if result.returncode != 0:
+        raise UpdateError(f"git fetch failed (exit {result.returncode}); verify network, upstream and credentials")
+
+
+def _git_is_ancestor(root: Path, ancestor: str, commit: str) -> bool:
+    result = _run(["git", "-C", str(root), "merge-base", "--is-ancestor", ancestor, commit])
+    # 只有退出码 1 表示无祖先关系.对象缺失等命令错误不能缓存为分叉.
+    if result.returncode not in (0, 1):
+        raise UpdateError(f"git merge-base failed (exit {result.returncode})")
+    return result.returncode == 0
+
+
 def git_check(root: Path) -> dict[str, object]:
     branch = _git_value(root, "branch", "--show-current")
     if not branch:
         raise UpdateError("detached HEAD is not supported for managed updates")
     upstream = _git_value(root, "rev-parse", "--abbrev-ref", "@{upstream}")
-    fetch = _run(["git", "-C", str(root), "fetch", "--quiet"])
-    if fetch.returncode != 0:
-        raise UpdateError((fetch.stderr.strip() or "git fetch failed")[:500])
+    _git_fetch(root)
     local = _git_value(root, "rev-parse", "HEAD")
     remote = _git_value(root, "rev-parse", upstream)
     if local == remote:
         relation = "up_to_date"
-    elif _run(["git", "-C", str(root), "merge-base", "--is-ancestor", local, remote]).returncode == 0:
+    elif _git_is_ancestor(root, local, remote):
         relation = "behind"
-    elif _run(["git", "-C", str(root), "merge-base", "--is-ancestor", remote, local]).returncode == 0:
+    elif _git_is_ancestor(root, remote, local):
         relation = "ahead"
     else:
         relation = "diverged"
@@ -273,29 +334,33 @@ def _is_reparse(path: Path) -> bool:
 def content_hash(skill_dir: Path) -> str:
     if not skill_dir.is_dir() or skill_dir.is_symlink() or _is_reparse(skill_dir):
         raise UpdateError(f"skill is not a physical directory: {skill_dir.name}")
-    files: list[Path] = []
+    files: list[str] = []
     stack = [skill_dir]
     while stack:
         directory = stack.pop()
         for entry in sorted(os.scandir(directory), key=lambda item: item.name):
             path = Path(entry.path)
             relative = path.relative_to(skill_dir)
-            if entry.name in IGNORED_NAMES or path.suffix.lower() in IGNORED_SUFFIXES:
-                continue
-            if entry.is_dir(follow_symlinks=False) and relative.parts in PRIVATE_RELATIVE_DIRECTORIES:
+            if entry.name.casefold() == ".git":
+                raise UpdateError(f"Git metadata inside a managed Skill: {path}")
+            # 忽略的本机数据必须与升级后能原位恢复的相对路径一致.
+            if entry.is_dir(follow_symlinks=False) and (
+                entry.name in PYTHON_CACHE_DIRECTORIES or relative in PRESERVED_LOCAL_DIRECTORIES
+            ):
                 continue
             if entry.is_symlink() or _is_reparse(path):
                 raise UpdateError(f"linked skill resource is unsupported: {path}")
             if entry.is_dir(follow_symlinks=False):
                 stack.append(path)
             elif entry.is_file(follow_symlinks=False):
-                files.append(path)
+                if relative == Path("settings.json") or path.suffix.lower() in IGNORED_SUFFIXES:
+                    continue
+                files.append(relative.as_posix())
             else:
                 raise UpdateError(f"non-regular skill resource is unsupported: {path}")
     digest = hashlib.sha256()
-    for path in sorted(files):
-        relative = path.relative_to(skill_dir).as_posix()
-        file_digest = hashlib.sha256(path.read_bytes()).digest()
+    for relative in sorted(files):
+        file_digest = hashlib.sha256((skill_dir / relative).read_bytes()).digest()
         digest.update(relative.encode("utf-8"))
         digest.update(b"\0")
         digest.update(file_digest)
@@ -318,16 +383,19 @@ def _remove_tree_object(path: Path) -> None:
 def fetch_manifest(opener: Callable[..., object] = urlopen) -> dict[str, object]:
     request = Request(MANIFEST_URL, headers={"User-Agent": "new-skills-update/1"})
     try:
-        with opener(request, timeout=15) as response:
+        with opener(request, timeout=NETWORK_TIMEOUT) as response:
             data = response.read()
         payload = json.loads(data.decode("utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError, URLError) as error:
+    except (OSError, HTTPException, UnicodeError, json.JSONDecodeError) as error:
         raise UpdateError(f"public manifest fetch failed: {error}") from error
     if type(payload) is not dict or payload.get("schema_version") != SCHEMA_VERSION:
         raise UpdateError("public manifest must use schema_version 1")
     if payload.get("repository") != PUBLIC_REPOSITORY:
         raise UpdateError("public manifest repository identity mismatch")
-    if not isinstance(payload.get("snapshot_id"), str) or type(payload.get("skills")) is not dict:
+    if (
+        not isinstance(payload.get("snapshot_id"), str) or not payload["snapshot_id"].strip()
+        or type(payload.get("skills")) is not dict or not payload["skills"]
+    ):
         raise UpdateError("public manifest is missing snapshot_id or skills")
     for name, item in payload["skills"].items():
         if not isinstance(name, str) or re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) is None or type(item) is not dict or item.get("path") != name:
@@ -338,8 +406,17 @@ def fetch_manifest(opener: Callable[..., object] = urlopen) -> dict[str, object]
     return payload
 
 
+def _installer_lock_path() -> Path:
+    """与 skills CLI 的 getSkillLockPath 使用同一份全局安装记录."""
+
+    base = _xdg_state_home()
+    if base is None:
+        return Path.home() / ".agents" / ".skill-lock.json"
+    return base / "skills" / ".skill-lock.json"
+
+
 def _lock_entries() -> dict[str, object]:
-    path = Path.home() / ".agents" / ".skill-lock.json"
+    path = _installer_lock_path()
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -362,15 +439,24 @@ def _source_is_public(entry: object, name: str) -> bool:
     )
 
 
+def public_hashes(physical_root: Path, entries: dict[str, object]) -> dict[str, str]:
+    """只扫描安装器记录中来源和路径均匹配的实体,每次检查共用这一份结果."""
+
+    return {
+        name: content_hash(physical_root / name)
+        for name, entry in sorted(entries.items())
+        if _source_is_public(entry, name) and (physical_root / name).is_dir()
+    }
+
+
 def public_check(
     physical_root: Path,
     manifest: dict[str, object],
     state: dict[str, object],
     *,
-    lock_entries: dict[str, object] | None = None,
+    local_hashes: dict[str, str],
     record_baselines: bool = True,
 ) -> dict[str, object]:
-    entries = _lock_entries() if lock_entries is None else lock_entries
     baselines = state["installation_baselines"]
     skills = manifest["skills"]
     updates: list[str] = []
@@ -384,10 +470,10 @@ def public_check(
         if not target.is_dir():
             available.append(name)
             continue
-        if not _source_is_public(entries.get(name), name):
+        if name not in local_hashes:
             unmanaged.append(name)
             continue
-        current = content_hash(target)
+        current = local_hashes[name]
         latest = skills[name]["content_sha256"]
         current_hashes[name] = current
         baseline = baselines.get(name)
@@ -423,13 +509,11 @@ class UpdateManager:
         state_file: Path | None = None,
         now: Callable[[], datetime] = utc_now,
         manifest_opener: Callable[..., object] = urlopen,
-        lock_entries: dict[str, object] | None = None,
     ) -> None:
         self.skill_root = skill_root.resolve(strict=True)
         self.state_file = state_file or state_path()
         self.now = now
         self.manifest_opener = manifest_opener
-        self.lock_entries = lock_entries
 
     def _context(self, physical_root: Path, usage_root: Path, root: Path | None) -> dict[str, object]:
         """读取本地安装身份,使路径,来源或本地内容变化立即使网络缓存失效."""
@@ -442,21 +526,18 @@ class UpdateManager:
                 "branch": _git_value(root, "branch", "--show-current"),
                 "upstream": _git_value(root, "rev-parse", "--abbrev-ref", "@{upstream}"),
                 "remotes_sha256": hashlib.sha256(_git_value(root, "remote", "-v").encode("utf-8")).hexdigest(),
-                "worktree": _git_value(root, "status", "--porcelain=v1"),
+                "worktree_sha256": hashlib.sha256(_git_value(root, "status", "--porcelain=v1").encode("utf-8")).hexdigest(),
             })
         else:
             canonical = (Path.home() / ".agents" / "skills").resolve(strict=False)
             if physical_root != canonical:
                 raise UpdateError(f"public updates require canonical physical_root {canonical}")
-            entries = _lock_entries() if self.lock_entries is None else self.lock_entries
+            entries = _lock_entries()
             encoded = json.dumps(entries, sort_keys=True, separators=(",", ":")).encode("utf-8")
             context.update({
                 "mode": "public", "lock_sha256": hashlib.sha256(encoded).hexdigest(),
-                "local_hashes": {
-                    name: content_hash(physical_root / name)
-                    for name, entry in sorted(entries.items())
-                    if _source_is_public(entry, name) and (physical_root / name).is_dir()
-                },
+                "installer_lock": str(_installer_lock_path()),
+                "local_hashes": public_hashes(physical_root, entries),
             })
         return context
 
@@ -496,39 +577,58 @@ class UpdateManager:
                 del output["current_hashes"]
         return output
 
+    def _can_reuse(self, state: dict[str, object], physical_root: Path, usage_root: Path) -> bool:
+        checked_at = _parse_time(state["last_check_at"])
+        context = state["cache_context"]
+        return (
+            state["check_result"] is not None and checked_at is not None
+            and timedelta(0) <= self.now().astimezone(timezone.utc) - checked_at < TTL
+            and state["installation_root"] == str(physical_root)
+            and context["physical_root"] == str(physical_root)
+            and context["usage_root"] == str(usage_root)
+            and (context["mode"] == "git" or context.get("installer_lock") == str(_installer_lock_path()))
+        )
+
     def check(self, *, force: bool = False, automatic: bool = False) -> dict[str, object]:
+        if automatic and not force:
+            # 命中只读配置和原子快照,不创建锁文件,不读取安装器记录.
+            state = load_state(self.state_file)
+            if state["check_result"] is not None and self._can_reuse(state, *load_settings(self.skill_root)):
+                return self._check_output(state, cached=True, automatic=True)
+        try:
+            with _state_lock(self.state_file):
+                return self._check_locked(force=force, automatic=automatic)
+        except StateBusy:
+            if not automatic or force:
+                raise
+            return {
+                "schema_version": SCHEMA_VERSION, "status": "busy", "cached": False,
+                "non_blocking": True, "notification": "none",
+            }
+
+    def _check_locked(self, *, force: bool, automatic: bool) -> dict[str, object]:
+        # 获取锁前另一个会话可能刚完成检查或更新偏好,必须重读.
         state = load_state(self.state_file)
-        current_time = self.now().astimezone(timezone.utc)
         try:
             physical_root, usage_root = load_settings(self.skill_root)
-            checked_at = _parse_time(state["last_check_at"])
-            cache_in_time = checked_at is not None and timedelta(0) <= current_time - checked_at < TTL
-            if (
-                automatic and not force and state["check_result"] is not None and cache_in_time
-                and state["installation_root"] == str(physical_root)
-                and state["cache_context"]["physical_root"] == str(physical_root)
-                and state["cache_context"]["usage_root"] == str(usage_root)
-            ):
-                # 自动调用只复用带时间的快照;不启动 Git,扫描内容或重新读取安装器记录.
+            reusable = not force and self._can_reuse(state, physical_root, usage_root)
+            if automatic and reusable:
                 return self._check_output(state, cached=True, automatic=True)
             root = _git_root(physical_root)
             context = self._context(physical_root, usage_root, root)
-            if (
-                not force and state["check_result"] is not None and context == state["cache_context"]
-                and state["installation_root"] == str(physical_root)
-                and cache_in_time
-            ):
+            if reusable and context == state["cache_context"]:
                 return self._check_output(state, cached=True, automatic=automatic)
-            self._bind_installation(state, physical_root, context["mode"])
             if root is not None:
                 result = git_check(root)
+                self._bind_installation(state, physical_root, "git")
             else:
                 manifest = fetch_manifest(self.manifest_opener)
+                self._bind_installation(state, physical_root, "public")
                 result = public_check(
                     physical_root,
                     manifest,
                     state,
-                    lock_entries=self.lock_entries,
+                    local_hashes=context["local_hashes"],
                 )
                 state["public_snapshot_id"] = manifest["snapshot_id"]
         except (UpdateError, OSError) as error:
@@ -542,7 +642,7 @@ class UpdateManager:
                 "non_blocking": True, "cached": False, "notification": "report",
                 "checked_at": state["last_check_at"], "update_preference": state["update_preference"],
             }
-        state["last_check_at"] = current_time.isoformat().replace("+00:00", "Z")
+        state["last_check_at"] = self.now().astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         state["cache_context"] = context
         state["check_result"] = result
         state["failure_summary"] = None
@@ -556,9 +656,10 @@ class UpdateManager:
             raise UpdateError("preference requires --authorized")
         if mode not in {"ask", "check-only"}:
             raise UpdateError("preference mode must be ask or check-only")
-        state = load_state(self.state_file)
-        state["update_preference"] = mode
-        save_state(self.state_file, state)
+        with _state_lock(self.state_file):
+            state = load_state(self.state_file)
+            state["update_preference"] = mode
+            save_state(self.state_file, state)
         return {"schema_version": SCHEMA_VERSION, "status": "preference_saved", "update_preference": mode}
 
     def apply(
@@ -566,20 +667,21 @@ class UpdateManager:
     ) -> dict[str, object]:
         if not authorized:
             raise UpdateError("apply requires --authorized")
-        physical_root, _ = load_settings(self.skill_root)
-        root = _git_root(physical_root)
-        if root is not None:
-            if not repository or skills:
-                raise UpdateError("git apply requires explicit --repository authorization")
-            state = load_state(self.state_file)
-            result = self._apply_git(root, expected_update_id)
-            if result["status"] == "updated":
-                state["check_result"] = None
-                save_state(self.state_file, state)
-            return result
-        if repository or not skills:
-            raise UpdateError("public apply requires the exact authorized --skill names")
-        return self._apply_public(physical_root, expected_update_id, skills)
+        with _state_lock(self.state_file):
+            physical_root, _ = load_settings(self.skill_root)
+            root = _git_root(physical_root)
+            if root is not None:
+                if not repository or skills:
+                    raise UpdateError("git apply requires explicit --repository authorization")
+                state = load_state(self.state_file)
+                result = self._apply_git(root, expected_update_id)
+                if result["status"] == "updated":
+                    state["check_result"] = None
+                    save_state(self.state_file, state)
+                return result
+            if repository or not skills:
+                raise UpdateError("public apply requires the exact authorized --skill names")
+            return self._apply_public(physical_root, expected_update_id, skills)
 
     def retire(
         self,
@@ -598,6 +700,10 @@ class UpdateManager:
                 raise UpdateError("retire requires valid lowercase hyphen-case skill names")
         if old_skill == replacement_skill:
             raise UpdateError("old and replacement skill names must differ")
+        with _state_lock(self.state_file):
+            return self._retire(old_skill, replacement_skill, expected_update_id)
+
+    def _retire(self, old_skill: str, replacement_skill: str, expected_update_id: str) -> dict[str, object]:
         physical_root, usage_root = load_settings(self.skill_root)
         canonical = (Path.home() / ".agents" / "skills").resolve(strict=False)
         if physical_root != canonical:
@@ -618,7 +724,7 @@ class UpdateManager:
             not isinstance(name, str) or not isinstance(digest, str) for name, digest in baselines.items()
         ):
             raise UpdateError("retirement requires valid persisted installation baselines")
-        lock_path = Path.home() / ".agents" / ".skill-lock.json"
+        lock_path = _installer_lock_path()
         lock = _read_metadata(lock_path)
         entries = lock.get("skills")
         if lock.get("version") != 3 or type(entries) is not dict:
@@ -658,7 +764,7 @@ class UpdateManager:
                 save_state(path, updated)
                 if _read_metadata(path) != updated:
                     raise UpdateError("retirement metadata verification failed")
-        except Exception as error:
+        except (OSError, UnicodeError, UpdateError) as error:
             restored = True
             for path, original, updated in reversed(changes):
                 try:
@@ -669,7 +775,7 @@ class UpdateManager:
                         save_state(path, original)
                     if _read_metadata(path) != original:
                         raise UpdateError("retirement metadata restoration failed")
-                except Exception:
+                except (OSError, UnicodeError, UpdateError):
                     restored = False
             if not restored:
                 raise UpdateError("retirement_metadata_state_unknown; inspect installer lock and update state") from error
@@ -686,7 +792,7 @@ class UpdateManager:
             return {**status, "status": "no_changes"}
         if status["status"] != "update_available":
             raise UpdateError(f"git branch is not fast-forwardable: {status['status']}")
-        result = _run(["git", "-C", str(root), "merge", "--ff-only", expected])
+        result = _run(["git", "-C", str(root), "merge", "--ff-only", "--no-overwrite-ignore", expected])
         if result.returncode != 0:
             raise UpdateError((result.stderr.strip() or "git merge --ff-only failed")[:500])
         if _git_value(root, "rev-parse", "HEAD") != expected:
@@ -709,14 +815,14 @@ class UpdateManager:
             physical_root,
             manifest,
             state,
-            lock_entries=previous_lock,
+            local_hashes=public_hashes(physical_root, previous_lock),
             record_baselines=False,
         )
         invalid = sorted(set(skills) - set(status["updates"]))
         if invalid:
             raise UpdateError(f"authorized skills are not eligible for update: {', '.join(invalid)}")
         updates = sorted(skills)
-        lock_path = Path.home() / ".agents" / ".skill-lock.json"
+        lock_path = _installer_lock_path()
         npx = "npx.cmd" if os.name == "nt" else "npx"
         with tempfile.TemporaryDirectory(prefix="new-skills-update-") as temporary:
             backup_root = Path(temporary)
@@ -853,8 +959,8 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    manager = UpdateManager(Path(__file__).resolve().parents[1])
     try:
+        manager = UpdateManager(Path(__file__).resolve().parents[1])
         if args.command == "check":
             payload = manager.check(force=args.force, automatic=args.automatic)
         elif args.command == "apply":
@@ -867,6 +973,8 @@ def main(argv: list[str] | None = None) -> int:
             payload = manager.retire(args.old_skill, args.replacement_skill, args.expected_update_id, authorized=args.authorized)
     except (UpdateError, OSError) as error:
         payload = {"schema_version": SCHEMA_VERSION, "status": "error", "error": str(error)}
+        if args.command == "check":
+            payload.update(non_blocking=True, cached=False, notification="report")
     print(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return 1 if payload["status"] == "error" else 0
 

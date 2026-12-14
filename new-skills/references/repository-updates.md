@@ -5,9 +5,10 @@
 ## Check timing
 
 - 先核对范围:安装时授权的自动检查允许请求网络/Git fetch 并写用户级状态,不修改 Skill 内容或发现入口.用户明确只读,禁止联网或禁止状态写入时跳过并说明.命令依赖有效 `settings.json`;缺失时报告接入未完成,不得为检查补造配置.源码维护和项目级 Skill 不触发此流程.
-- 自动调用使用 `check --automatic --json`,默认成功结果缓存 24 小时.本会话已有相同安装的 next_check_at 且可确定未到期时直接复用,不重复调用;时间不明时由脚本判断.脚本命中缓存只核对状态,配置路径和时间,不扫描 Skill,查询 Git,联网或写状态,只输出简短摘要.到期或配置根目录变化时才完整校验并联网.网络失败不刷新成功时间,下次使用仍可尝试;同一轮不循环重试,继续当前工作并说明未能检查.
+- 自动调用使用 `check --automatic --json`.从检查成功完成时起缓存 24 小时,时间戳为 UTC.同一会话同一安装的最后一次成功结果仅在可确定 `checked_at <= 当前时间 < next_check_at` 时直接复用.时间不明或时钟回拨时由脚本判断.自动缓存命中只核对状态,配置路径,安装记录路径和时间,不扫描 Skill,读取安装器记录,查询 Git,联网或写状态.到期后的首次使用,配置根目录或安装记录位置变化会触发完整检查.
+- 检查失败不延长缓存,也不产生新期限.丢弃会话中旧的 next_check_at,同一轮不循环重试,继续当前任务并说明失败,下次使用再试.成功检测到 blocked/unmanaged/retired 也会缓存,按阻断报告,不能称为全部安装已是最新.
 - 用户明确要求立即检查或已知安装内容改变时使用 `check --force --json`.普通 `check --json` 保留完整结果及本地身份校准;自动摘要不展开逐文件哈希.自动缓存是注明时间的历史快照,不承诺立即发现外部手改,也不作为升级安全依据;apply 始终重新检查来源,内容与本地修改.状态文件仍保存待更新与阻断详情,cached=true 不重复自动询问.
-- 同批任务共享更新状态时,只指定一个检查所有者,其他执行方接收目标范围,检查时间,结果及跳过原因.只复用同一来源且范围覆盖当前目标,仍在 TTL 内,期间配置或安装状态未变的证据;需要重查时仍由该所有者串行执行.这是任务编排约定,不代表脚本提供跨独立进程锁.
+- 同批任务只指定一个检查执行者,共享本轮检查结果.使用同一状态文件的不同进程按互斥锁串行写入.自动检查遇到占用立即返回 `status=busy` 和 `notification=none`,本轮继续工作,不报告已是最新,不复用旧期限,下次使用再判断.显式检查,改偏好,升级或改名收尾遇到占用会报错,不能声称保存或执行成功.等待当前操作结束后再处理原请求.
 - 新检查返回 notification=ask 时,先完成当前工作,简述更新和接入影响并询问是否升级;没有用户升级授权就停止在检查结果.notification=report 时只报告变化或阻断原因,不催促升级;notification=none 时不附重复提示.网络错误单独说明,不能解释为已是最新.
 - 用户明确说“最近不更新”“以后只检查”或“暂停升级询问”时,运行 `preference --mode check-only --authorized --json` 保存偏好,后续到期仍检查,有结果只报告,不自动询问或升级.没有明确期限不猜天数,直到用户要求恢复询问时写回 ask.用户后来明确要求本次升级可直接按本次授权执行,无需先恢复询问偏好.单次“这次只检查”或“这次不更新”只约束当前任务,不保存长期偏好,本次只报告结果而不追问升级.偏好不是升级授权.
 - 用户已明确要求升级所选现有安装时,该授权覆盖经证据确认的改名接入,配置保留与对应旧链接清理,不为这些必要步骤逐项重问.只读,禁止安装维护或仅修改源码等显式限制仍优先.若 apply 结果包含 blocked/unmanaged/retired,必须逐项交代,不能把无可执行变化当作全部升级成功.
@@ -24,15 +25,15 @@ python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <commit> 
 
 ## State and credentials
 
-更新状态不写入 Skill 或仓库.Windows 使用 `%LOCALAPPDATA%\new-skills\update-state.json`;POSIX 使用 `${XDG_STATE_HOME:-~/.local/state}/new-skills/update-state.json`.状态保存成功检查时间,安装身份,完整结果,公开快照 ID,逐 Skill 基线,失败摘要与升级询问偏好,不保存凭据.损坏状态显式报错,不能伪装首次安装.同一用户切换来源/实体目录时不能沿用另一安装的基线和缓存.
+更新状态不写入 Skill 或仓库.Windows 使用 `%LOCALAPPDATA%\new-skills\update-state.json`.POSIX 使用 `${XDG_STATE_HOME:-~/.local/state}/new-skills/update-state.json`.状态目录须为绝对路径.同目录的 `update-state.lock` 供检查器互斥使用,进程退出自动释放锁,文件存在不表示占用.该锁不约束外部 CLI 或手工操作,不要并行修改同一安装.状态保存成功检查时间,安装身份,完整结果,公开快照 ID,逐 Skill 基线,失败摘要与升级询问偏好,不保存凭据.损坏状态显式报错.同一用户切换来源/实体目录时不能沿用另一安装的基线和缓存.
 
 ## Modes
 
-当 `physical_root` 位于有效 Git 工作树时使用 Git 模式.`check` 执行 fetch 并比较 upstream.先向用户说明整仓变动范围;只有用户明确授权整仓更新时才传 `--repository`,单个 Skill 的授权不能用于 Git 更新.`apply` 重新 fetch 并检查 update ID,工作区和分支关系,将可快进的分支用 `git merge --ff-only <commit>` 更新到这次已取回的获准提交,并核对 HEAD.ahead,diverged,detached 或 dirty 状态都不自动修复.
+Git 模式要求 `physical_root` 自带 `.git` 且精确等于工作树根,不向上查找其他仓库.`check` 执行非交互 fetch 并比较 upstream.取回超时为 15 秒,失败时说明网络或凭据问题,不要输出含凭据的远端地址.只有在说明整仓变动范围并取得整仓授权后才传 `--repository`.`apply` 重新 fetch 并检查 update ID,工作区和分支关系,使用 `git merge --ff-only --no-overwrite-ignore <commit>` 快进到获准提交并核对 HEAD.遇到被忽略的本机配置冲突时停止并保留原文件.ahead,diverged,detached 或 dirty 状态都不自动修复.
 
-非 Git 的公共安装使用 `luck-gh/agent-skills` 的 schema v1 manifest.只管理 `.agents/.skill-lock.json` 中来源精确为该仓库,skillPath 为 `<name>/SKILL.md`,并位于 canonical `~/.agents/skills` physical root 的 Skill.检查和升级均校验该路径.自选物理目录的新安装保留完整 Git 仓库,不走公共散目录更新.只更新已安装且哈希变化的 Skill;新增 Skill 只列为 available,retired Skill 只提示而不删除.
+非 Git 的公共安装使用 `luck-gh/agent-skills` 的 schema v1 manifest.检查,升级,回滚与改名收尾使用[安装器实际记录](update-installation.md),设置 `XDG_STATE_HOME` 时使用其下的 `skills/.skill-lock.json`,否则使用 `~/.agents/.skill-lock.json`.只管理来源精确为该仓库,skillPath 为 `<name>/SKILL.md`,且实体位于 `~/.agents/skills` 的 Skill.自选物理目录的新安装保留完整 Git 仓库.只更新已安装且哈希变化的 Skill.新增 Skill 只列为 available,retired Skill 只提示而不删除.
 
-每个获准的同名更新分别传一个 `--skill <name>`.用户明确授权更新所有同名候选时,逐项列出当时核对过的候选.重新检查时不在 `updates` 中的所选名称,空名单和重复名称都会阻止应用.没有安装基线,本地内容偏离基线,来源不匹配或目录含链接时阻止覆盖.内容哈希排除 `settings.json`,`tools/local/`,`test-output/` 和 Python/Git 缓存.升级前临时备份所选目录,本机 `settings.json` 和 CLI lock;通过固定的 `skills@1.5.21` 和 `--agent universal` 仅替换所选 canonical 实体.成功后恢复 settings,tools/local 和 test-output,运行 validator,核对 manifest 哈希并仅更新所选名称的基线;失败恢复原目录和 lock.更新包含 `new-skills` 自身时,当前流程结束后提示重启 Agent.
+每个获准的同名更新分别传一个 `--skill <name>`.用户明确授权更新所有同名候选时,逐项列出当时核对过的候选.重新检查时不在 `updates` 中的所选名称,空名单和重复名称都会阻止应用.没有安装基线,本地内容偏离基线,来源不匹配或目录含链接时阻止覆盖.内容哈希只排除包根下可恢复的 `settings.json`,`tools/local/`,`test-output/` 和 Python 缓存.其他位置的同名配置和输出按本地改动核对.受管内容含 `.git` 时停止,保留本地历史.切换安装后若检查失败,上次已验证的安装基线仍保留.升级前临时备份所选目录,本机 `settings.json` 和 CLI lock;通过固定的 `skills@1.5.21` 和 `--agent universal` 仅替换所选 canonical 实体.成功后恢复 settings,tools/local 和 test-output,运行 validator,核对 manifest 哈希并仅更新所选名称的基线;失败恢复原目录和 lock.更新包含 `new-skills` 自身时,当前流程结束后提示重启 Agent.
 
 应用结果的 `updated` 列出本次成功更新的 Skill,`updates` 列出其余待更新的候选.安装器须保留未选 Skill 的 lock 条目,且所选 Skill 的条目须匹配公共来源与 Skill 路径;校验失败时回滚.
 
@@ -51,7 +52,7 @@ python -X utf8 -B scripts/manage_updates.py apply --expected-update-id <commit> 
 | 公共受管安装 | 同名更新用 `apply`;已确认的改名由 Agent 单独安装新名称并完成下面的公共记录收口.只含改名时直接走改名流程. |
 | 非 Git 且不满足公共纳管条件的自选物理目录 | 不用公共 apply 绕过 root/source/lock 限制.按已授权的普通安装方式取得已核验新实体,再执行入口交接;没有可执行的安装来源或范围时报告未完成. |
 
-普通同名更新也需确认已有入口仍指向当前实体;有效链接不重建.更新前已断链的安装依据当前事实修复,不重复成功的内容更新.完成报告分别给出内容,配置,新入口,旧入口及安装记录的结果;缺任一必需项都不能称整个升级完成.
+普通同名更新也需确认已有入口仍指向当前实体,有效链接不重建.更新前已断链的安装依据当前事实修复,不重复成功的内容更新.若更新了 new-skills,名称或安装范围,按[安装接入](update-installation.md)核对现有宿主检查块的命令和名单.只在有对应授权时调整该块,不能因内容升级就改写其他指令.完成报告分别给出内容,配置,新入口,旧入口,安装记录和自动检查的结果,说明未完成项.
 
 ## Public rename installation and records
 

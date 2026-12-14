@@ -9,8 +9,8 @@
 | [架构速览与详解 (diagram-codebase)](#diagram-codebase) | 分析代码或文档,生成可编辑架构图和配套说明. |
 | [人物思维蒸馏与调用 (distill-person-thinking)](#distill-person-thinking) | 整理人物的思考方法,用已有模型分析问题或比较不同思路. |
 | [Markdown 笔记格式候选 (markdown-note-format)](#markdown-note-format) | 整理笔记格式,给出 Markdown 内容和修改建议. |
-| [Skill 生命周期管理 (new-skills)](#new-skills) | 创建、安装、修改和升级 Skill,检查是否符合使用要求. |
-| [Office 文档设计 (office-document-design)](#office-document-design) | 沿用客户方案制作可编辑的 Word, Excel 和 PPT, 核对成套交付的一致性. |
+| [Skill 生命周期管理 (new-skills)](#new-skills) | 创建、安装、验收和升级 Skill,按授权投稿改进或新 Skill. |
+| [Office 文档设计 (office-document-design)](#office-document-design) | 按客户规范或个人底稿制作 Word, Excel, PPT 和 PDF, 调整文风和版式. |
 | [任务拆分与编排 (orchestrate-tasks)](#orchestrate-tasks) | 默认当前任务拆给内部 Agent 并统一交付;明确要求时委派,拆成 Codex 任务或迭代. |
 | [UI 设计规范 (personal-ui-style)](#personal-ui-style) | 审查桌面和网页的动态布局、主题与操作，设计、替换和同步品牌 Logo。 |
 | [Windows Codex Shell 诊断 (windows-codex-shell)](#windows-codex-shell) | 排查 Windows 上 Codex 的命令执行、权限和目录链接问题. |
@@ -179,7 +179,9 @@
 
 查询只报告候选和影响.公共安装可按名称选择一个或多个 Skill 升级;Git 真源升级须授权整个仓库,并快进至已核对的提交.遇到明确改名时保留本机配置,完成新旧发现入口交接;公共安装还需核对新基线并收尾旧记录.
 
-系统安装按 README 接入后,使用这批 Skills 时自动检查 24 小时成功缓存,到期重新校验安装状态并联网检查,发现更新先询问.说“最近不更新,只检查”后继续检查并报告,暂停升级询问;明确要求恢复或升级时再处理.自选磁盘目录保留完整 Git 仓库,安装验收包含基线和实际生效的宿主指令.无人使用时不会自行定时唤醒.
+系统安装按 README 接入后,成功检查结果缓存 24 小时,到期后第一次使用已纳管的 Skill 时重新校验并联网.失败不顺延,下次使用再试.发现更新先询问,说“最近不更新,只检查”后继续检查并报告,暂停升级询问.自选磁盘目录保留完整 Git 仓库.手动安装文件后还需核对基线,宿主实际加载的指令和新会话触发情况.无人使用时不会自行定时唤醒.
+
+需要分享时,可以为一个已有 Skill 的改进或自己点名的新 Skill 准备[公开投稿](../new-skills/references/contributing.md).离线预览核对文件差异和测试,只有明确同意公开才会通过本人的 GitHub fork 向公共仓库提 PR.由维护者评估是否采纳.安装和更新权限不包含上传.
 
 [使用说明](../new-skills/README.md) | [Agent 执行规则](../new-skills/SKILL.md)
 
@@ -189,11 +191,19 @@
 使用 $new-skills,创建一个名为 review-python-tests 的 Skill,用于审查 Python 单元测试是否遗漏边界条件,不自动修改业务代码.实体目录放在 <Skill 物理根目录>/review-python-tests.完成指令、必要资源和验证,报告结果;本次不安装到 Agent 发现目录,不提交 Git.
 ```
 
+```text
+请用 new-skills 检查我自建的 review-python-tests 是否适合投稿.对照本地的公共仓库,列出准备公开的内容和测试结果,只预览,不要上传.
+```
+
 <a id="office-document-design"></a>
 
 ## Office 文档设计 (office-document-design)
 
 适用于已有对客方案的手册, 工作簿和汇报材料, 也可按读者和使用场景从零创作. 提供本次开放的事实, 当前规范或获准复用的样稿, 并说明需要交付的格式. 整理样式板时可指定需要续写的对象, 在文件内设置 Word 快速样式库, Excel 命名单元格样式和 PPT 母版版式.
+
+只调整配色时, 对照字段编号, 单元格类型, 公式与引用, 保留位置和列宽. 同一份材料可以用来介绍对象, 教学或比较结果, 按听众选择主画面.
+
+写给同事看的 PDF 也可以说“按平时交接的口吻改这份报告, 把要先查的地方写在前面, 保留原图和判断条件”. 对客文件仍按约定的术语和格式交付.
 
 复用个人工程方案时, 可直接说“用测试页记录实测值和复测状态”, “用寄存器字典页整理这份地址映射”, 或“用我的 PPT 风格做产品介绍, 用一页图解释工作原理”. 同一工作簿提供测试与寄存器两个起点, 选需要的页写新材料. 三种格式的可编辑文件均随 Skill 提供, 入口见[基础文档与使用说明](../office-document-design/README.md).
 
@@ -250,6 +260,8 @@ GOAL 默认位于项目根下的 docs/GOAL.md,显式或项目既定入口优先;
 ## UI 设计规范 (personal-ui-style)
 
 显式调用以审查已有界面或设计新工具。数据刷新时观察单位、分隔符和操作按钮的位置，在窄窗口或大字号下重新验证。普通面板可用实色，需要透出后方内容时评估局部毛玻璃，Windows 原生材质的实现、诊断和验收由同一入口按需提供。需要品牌图标时，可直接使用随包的 HOWE 图标，也可按 Logo 设计规范替换成客户原稿。真实项目与部署位置记在本机使用清单中。
+
+下载[离线通道监控示例](../personal-ui-style/assets/channel-monitor.html)后用浏览器打开. 试着修改两行, 模拟首行超时, 看草稿和确认值如何分开, 再用[任务验收表](../personal-ui-style/references/task-checks.md)检查自己的工具.
 
 [使用说明](../personal-ui-style/README.md) | [Agent 执行规则](../personal-ui-style/SKILL.md)
 

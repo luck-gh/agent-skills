@@ -1,0 +1,51 @@
+name: Check Skill contribution
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the proposed merge and its parents
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          show-progress: false
+
+      - name: Install the pinned validator dependency
+        run: |
+          set -euo pipefail
+          python3.12 -I -m venv "$RUNNER_TEMP/review-env"
+          echo 'PyYAML==6.0.2 --hash=sha256:80bab7bfc629882493af4aa31a4cfa43a4c57c83813253626916b8c7ada83476' |
+            "$RUNNER_TEMP/review-env/bin/python" -I -m pip install --only-binary=:all: --require-hashes -r /dev/stdin
+
+      - name: Validate the changed Skill with the base commit's tools
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          mkdir "$RUNNER_TEMP/validators"
+          for script in contribute.py validate_skill.py check_content_style.py; do
+            git show "$BASE_SHA:new-skills/scripts/$script" > "$RUNNER_TEMP/validators/$script"
+          done
+          "$RUNNER_TEMP/review-env/bin/python" -I -B -X utf8 "$RUNNER_TEMP/validators/contribute.py" \
+            check-pr --repo "$GITHUB_WORKSPACE" --base-sha "$BASE_SHA"
+
+      - name: Check for exposed secrets
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --output gitleaks.tar.gz \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz' | sha256sum --check --strict
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks dir "$GITHUB_WORKSPACE" --no-banner --redact

@@ -10,19 +10,21 @@
 
 把下面整段提示词复制给 Agent.第一行保留 `物理目录: 默认` 时,按来源选择标准受管目录或独立 Git 目录;也可改成绝对路径,例如 `物理目录: D:\AgentSkills\agent-skills`,在该处保留完整 Git 仓库,宿主通过链接使用 Skill.
 
-安装包含更新检查接入:使用这批 Skills 时复用缓存,默认每 24 小时最多重新联网检查一次;缓存命中不扫描 Skills,查询 Git 或输出长报告.同一会话已知未到期时连检查命令也不重复调用,手动刷新和安装变化除外.发现更新先询问,不自动覆盖;说“最近不更新,只检查”后仍检查并报告,停止升级询问,直到你要求恢复.没有运行 Agent 或没有使用这批 Skills 时不会自行定时唤醒.
+**成功检查后缓存 24 小时,到期后第一次使用这批 Skills 时再检查.** 例如今天 10 点检查成功,明天 10 点前复用结果.如果后天才使用,就等到后天再检查.没有后台任务.缓存命中时不扫描 Skills,不调用 Git 或联网.检查失败会在下次使用时重试,手动刷新或安装变化可提前检查.
+
+自动检查依赖下方提示词完成安装基线和宿主指令接入.发现更新会先询问,升级需要单独同意.说“最近不更新,只检查”后仍检查并报告,直到你要求恢复询问.
 
 ```text
 物理目录: 默认
 
-请从 https://github.com/luck-gh/agent-skills 安装全部 Agent Skills,并完成可用性与自动更新检查接入.我授权创建所需目录,下载/安装指定仓库,创建必要的 Junction 或符号链接,创建 new-skills/settings.json,以及在当前 Agent 实际生效的用户级指令中新增或更新本安装专属的自动检查块.我授权安装初始化及后续按 24 小时成功缓存进行网络请求/Git fetch 和用户级更新状态写入;升级 Skill 内容仍需我的明确同意.保留其他指令和用户文件,不要覆盖既有非链接目录或未知对象,遇到冲突停止并报告.
+请从 https://github.com/luck-gh/agent-skills 安装全部 Agent Skills,并完成可用性与自动更新检查接入.我授权创建所需目录,下载/安装指定仓库,创建必要的 Junction 或符号链接,创建 new-skills/settings.json,以及在当前 Agent 实际生效的用户级指令中新增或更新本安装专属的自动检查块.我授权安装初始化及后续按 24 小时成功缓存进行网络请求/Git fetch 和用户级更新状态写入;升级 Skill 内容或公开投稿须另行获得我的明确同意.保留其他指令和用户文件,不要覆盖既有非链接目录或未知对象,遇到冲突停止并报告.
 
-1. 先确认当前 Agent 的官方 Skill 发现目录及用户级指令加载机制.Codex 的 usage_root 为 $HOME/.agents/skills;全局指令按实际 CODEX_HOME 下有效的 AGENTS.override.md/AGENTS.md 确定,默认 CODEX_HOME 为 $HOME/.codex.不要根据偶然存在的目录猜测,也不要写入被 override 遮蔽的文件.
-2. 只把名称为 lowercase hyphen-case 且包含 SKILL.md 的顶层实体目录注册为 Skill.有 skills-manifest.json 时核对发布目录与内容哈希,没有时按实际目录核对,不补造清单.
-3. 默认目录且来源为 luck-gh/agent-skills 时,使用 skills@1.5.21 CLI,明确 --global --skill "*" --agent <当前宿主ID>,不选择其他宿主.实体 physical_root 为 $HOME/.agents/skills,usage_root 按宿主确定;两者相同不建链接,不同则核对安装器创建的入口.不得把链接目录误记成实体.
+1. 按当前应用,版本,运行环境和官方说明核实用户级发现目录 usage_root,链接支持与用户指令机制.不能写入或无法确定发现目录时停止安装.仅缺用户指令机制时仍可安装并说明手动检查方法.Codex 的 usage_root 为 $HOME/.agents/skills;全局指令按实际 CODEX_HOME 下有效的 AGENTS.override.md/AGENTS.md 确定,默认 CODEX_HOME 为 $HOME/.codex.不要根据偶然存在的目录猜测,也不要写入被 override 遮蔽的文件.
+2. 只把名称为 lowercase hyphen-case 且包含 SKILL.md 的顶层实体目录注册为 Skill.有 skills-manifest.json 时核对同一版本的发布目录与内容哈希,没有时按实际目录核对,不补造清单.写入前检查全部目标实体,入口,已有设置和安装记录.同源一致的复用,仅补缺失项.有本地改动,异源同名或归属不明时停止并报告.
+3. 默认目录且来源为 luck-gh/agent-skills 时,先核实 CLI 支持的当前宿主 ID.使用 skills@1.5.21 add <仓库URL> --global --agent <当前宿主ID> --skill <缺失名称列表>.仅全新安装且选集准确时可用 --skill "*".不用 --all 或 --copy,没有匹配 ID 时停止此模式.实体 physical_root 为 $HOME/.agents/skills,usage_root 按宿主确定;两者相同不建链接,不同则核对安装器创建的入口.出现副本时停止并报告,不得把链接目录误记成实体.
 4. 指定绝对路径时,完整 git clone 指定仓库到该 physical_root,保留 .git,核对 Git 根等于目标目录,origin/分支/upstream 正确.默认目录但来源不是 luck-gh/agent-skills 时,将完整 clone 放入 $HOME/agent-skill-repositories/<仓库名>,作为 physical_root.只为 Skill 创建指向唯一实体的发现入口,不复制第二份内容;Windows 用 Junction,其他系统用目录符号链接.优先使用 new-skills/scripts/ensure_skill_entry.py 的 inspect/ensure 流程.已有目录冲突时不擅自初始化或覆盖.
 5. 按实体 new-skills/references/update-installation.md 完成配置,更新初始化及宿主指令接入.确认 Python 和所需依赖可用,只将已验证的 physical_root/usage_root 写入 settings.json.立即运行 manage_updates.py check --force --json,公共安装须核对真实 CLI lock 和每个已安装 Skill 的持久化基线;Git 安装须核对 upstream 和干净工作树.有阻断就报告更新接入未完成.
-6. 按该引用将实际路径与解释器填入本安装的用户级指令块,保留块外内容.宿主没有可验证的用户级指令机制时不要假称支持自动触发,明确报告缺口.再次 check --automatic 应只返回简短缓存摘要和 next_check_at;新会话使用一个普通 Skill 时应实际调用检查器.当前无法新开会话时单列此项待验证.
+6. 基线核对通过后,按该引用将实际路径,解释器和已验收的 Skill 名单填入本安装的用户级指令块,保留块外内容.再次 check --automatic 应返回 cached=true 和 next_check_at.核验宿主实际加载了该块,并在新会话使用一个普通 Skill 观察检查器是否被调用.分开报告写入,加载和实际触发的证据.宿主不支持或无法验证时指出缺口.
 7. 核对每个入口的准确实体与可读 SKILL.md,运行可用校验.报告实际目录,已安装 Skill,入口类型,更新模式,基线,自动检查接入与待验证项.必要时提示重启 Agent,不要仅凭安装命令成功就称自动更新流程已完成.
 ```
 
@@ -108,11 +110,23 @@ npx skills@latest add luck-gh/agent-skills --skill new-skills --skill markdown-n
 npx skills@1.5.21 add luck-gh/agent-skills --skill new-skills --global
 ```
 
-建议安装 `new-skills`,以使用本仓库统一的安装位置管理,更新检查和受保护升级流程.
+手动安装命令只安装文件.如需自动检查,还要安装 `new-skills`,建立更新基线并接入宿主用户级指令.已有安装可以先按下节核查,无需重复安装.
 
 ## 检查与升级
 
-按上方提示词完成安装后,普通使用会触发带 24 小时成功缓存的检查.也可以直接告诉 Agent:
+想知道自动检查是否已经生效,可以先把这段发给 Agent:
+
+```text
+请只读核对已安装 Skills 的更新接入.检查 new-skills 的配置,安装来源与基线,最近一次成功时间和当前生效的宿主指令.分别说明已核实的部分和仍需在新会话观察的部分.不要联网,改配置或升级.
+```
+
+已手动装好 `new-skills` 和其他 Skill,希望补上自动检查时,可以单独授权接入.
+
+```text
+使用 $new-skills 为当前宿主已有的这批 Skills 接入更新检查.我授权核对安装来源和实体,补建缺失的 new-skills/settings.json,建立基线,在实际生效的用户级指令中新增或更新本安装专属的检查块,以及初始化和后续按 24 小时成功缓存所需的联网检查或 Git fetch 与用户状态写入.保留其他指令和配置,不重装或升级.遇到来源,路径或基线冲突就保留原状并说明.分别报告指令写入,宿主加载和新会话实际触发的验证结果.
+```
+
+需要立即检查,暂缓询问或授权升级时,分别使用下面的提示词.
 
 ```text
 使用 $new-skills,立即检查已安装 Skills 的更新,报告变化与冲突,先不要升级.
@@ -126,15 +140,25 @@ npx skills@1.5.21 add luck-gh/agent-skills --skill new-skills --global
 使用 $new-skills,升级已安装 Skills,保留本机配置并完成必要的入口交接.遇到局部修改或来源冲突先保留并报告,不要提交或推送 Git.
 ```
 
-恢复升级询问时明确说“恢复 Skills 更新询问”.仅运行手动安装命令不会自动建立基线或宿主触发入口;须补完上方接入步骤.直接运行第三方 CLI 的 update 不经过本仓库的配置保留与覆盖保护,不能替代上述受保护流程.
+恢复升级询问时明确说“恢复 Skills 更新询问”.旧安装若提示缺少基线或来源不匹配,先按[接入说明](new-skills/references/update-installation.md)核对安装器记录和实际内容.保留本地改动,不要手填基线或直接用第三方 CLI 的 update 覆盖目录.
 
 ## 发布信息
 
 [公开发布清单](skills-manifest.json) 记录对应公开版本的 Skill 与内容哈希;它不替代当前所选仓库的安装清单.
 
-## 贡献
+## 投稿已有改进或新 Skill
 
-欢迎提交 Issue 和 Pull Request.提交前请阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md).
+每个 Skill 都可以单独投稿.你决定是否公开,维护者通过 PR 评估是否采纳.安装和更新检查不会上传你的改动.
+
+```text
+请用 new-skills 为我修改的 <Skill 目录> 准备投稿.只选本次改进,对照公开版本检查差异和测试.先给我看准备公开的内容,不要上传.
+```
+
+```text
+我新建了 <Skill 目录>.请用 new-skills 检查它能否独立使用和公开分享,列出拟提交的文件,示例和测试结果.由我决定是否投稿.
+```
+
+确认范围后,可以一次授权 Agent 使用本人的 GitHub 账号创建或复用公开 fork,提交选定文件并向 `luck-gh/agent-skills` 提一个 PR.即使 PR 最终未采纳,已经推到公开 fork 的内容仍可能被看到.请先阅读[贡献指南](CONTRIBUTING.md)和[投稿流程](new-skills/references/contributing.md).
 
 ## 许可证
 

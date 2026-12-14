@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
+from http.client import IncompleteRead
 from pathlib import Path
 from unittest import mock
 from urllib.error import URLError
@@ -46,6 +48,10 @@ class UpdateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.updater = load_updater()
+
+    def setUp(self) -> None:
+        # 测试只允许访问临时用户的安装记录.
+        self.enterContext(mock.patch.dict(os.environ, {"XDG_STATE_HOME": ""}))
 
     def _skill(self, root: Path, name: str, text: str, *, settings: bytes | None = None) -> Path:
         skill = root / name
@@ -130,6 +136,18 @@ class UpdateTests(unittest.TestCase):
             self.assertFalse(self._check(manager, physical, force=True)["cached"])
             self.assertEqual(3, opener.call_count)
 
+    def test_content_hash_orders_relative_posix_strings(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            root = Path(temporary)
+            (root / "a").mkdir()
+            for name in ("a/note.md", "a.md", "Z.md"):
+                (root / name).write_bytes(name.encode("ascii"))
+            # 规范顺序是 Z.md, a.md, a/note.md. 每个文件的内容是其相对路径字节.
+            self.assertEqual(
+                "ae5e69e8d22df27a83f7a235942f9f6dff7cea9a2e998410545b3ed2ea002a63",
+                self.updater.content_hash(root),
+            )
+
     def test_content_hash_ignores_local_runtime_directories(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             skill = self._skill(Path(temporary), "alpha", "stable")
@@ -160,7 +178,9 @@ class UpdateTests(unittest.TestCase):
                 before = manager.state_file.read_bytes()
                 opener.reset_mock()
                 opener.side_effect = AssertionError("cached checks must not use the network")
-                with mock.patch.object(self.updater, "load_settings", return_value=(physical, physical)), \
+                with mock.patch.object(self.updater.Path, "home", return_value=physical.parent.parent), \
+                    mock.patch.object(self.updater, "load_settings", return_value=(physical, physical)), \
+                    mock.patch.object(self.updater, "_state_lock", side_effect=AssertionError("no writer lock")), \
                     mock.patch.object(self.updater, "_git_root", side_effect=AssertionError("no Git discovery")), \
                     mock.patch.object(manager, "_context", side_effect=AssertionError("no content context")), \
                     mock.patch.object(self.updater, "_lock_entries", side_effect=AssertionError("no installer lock")), \
@@ -174,6 +194,81 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual("2026-11-07T00:00:00Z", cached["next_check_at"])
                 self.assertEqual(before, manager.state_file.read_bytes())
                 opener.assert_not_called()
+
+    def test_autocheck_ttl_starts_on_success_and_concurrent_checks_never_notify_twice(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            manager, physical, manifest, opener = self._public_fixture(Path(temporary))
+            now = datetime(2026, 11, 6, tzinfo=timezone.utc)
+            manager.now = lambda: now
+            self._check(manager, physical, automatic=True)
+            now += timedelta(hours=24)
+            manifest["skills"]["alpha"]["content_sha256"] = "a" * 64
+
+            def during_fetch(*_args, **_kwargs):
+                nonlocal now
+                self.assertEqual(2, opener.call_count, "overlapping checks must not fetch twice")
+                other = self._check(manager, physical, automatic=True)
+                self.assertEqual("busy", other["status"])
+                self.assertEqual("none", other["notification"])
+                self.assertNotIn("next_check_at", other)
+                now += timedelta(seconds=12)
+                return Response(manifest)
+
+            opener.side_effect = during_fetch
+            result = self._check(manager, physical, automatic=True)
+            self.assertEqual("ask", result["notification"])
+            self.assertEqual("2026-11-07T00:00:12Z", result["checked_at"])
+            self.assertEqual("2026-11-08T00:00:12Z", result["next_check_at"])
+            now += timedelta(hours=24, seconds=-1)
+            self.assertEqual("none", self._check(manager, physical, automatic=True)["notification"])
+            self.assertEqual(2, opener.call_count)
+
+    def test_state_writers_refuse_overlapping_changes_and_release_after_failure(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            manager, physical, manifest, opener = self._public_fixture(Path(temporary))
+
+            def during_fetch(*_args, **_kwargs):
+                with self.assertRaisesRegex(self.updater.UpdateError, "busy"):
+                    manager.preference("check-only", authorized=True)
+                with self.assertRaisesRegex(self.updater.UpdateError, "busy"):
+                    manager.apply("id", authorized=True, skills=("alpha",))
+                with self.assertRaisesRegex(self.updater.UpdateError, "busy"):
+                    manager.retire("alpha", "beta", "id", authorized=True)
+                with self.assertRaisesRegex(self.updater.UpdateError, "busy"):
+                    self._check(manager, physical, force=True)
+                raise IncompleteRead(b"{")
+
+            opener.side_effect = during_fetch
+            failed = self._check(manager, physical, automatic=True)
+            self.assertEqual("error", failed["status"])
+            self.assertTrue(failed["non_blocking"])
+            self.assertNotIn("next_check_at", failed)
+            manager.preference("check-only", authorized=True)
+            opener.side_effect = lambda *_args, **_kwargs: Response(manifest)
+            retry = self._check(manager, physical, automatic=True)
+            self.assertFalse(retry["cached"])
+            self.assertEqual("check-only", retry["update_preference"])
+
+    def test_automatic_cli_defers_to_the_other_process_without_creating_a_success(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            script = base / "scripts" / "manage_updates.py"
+            script.parent.mkdir()
+            shutil.copyfile(SKILL_ROOT / "scripts" / script.name, script)
+            # 独立进程只使用样例目录.故意不提供 settings,即使互斥失效也不会联网.
+            user = {key: temporary for key in ("HOME", "USERPROFILE", "LOCALAPPDATA", "XDG_STATE_HOME")}
+            with mock.patch.dict(os.environ, user):
+                state = self.updater.state_path()
+                with self.updater._state_lock(state):
+                    other = subprocess.run(
+                        [sys.executable, "-I", "-S", "-B", str(script), "check", "--automatic", "--json"],
+                        cwd=base, capture_output=True, encoding="utf-8", timeout=10, check=True,
+                    )
+                result = json.loads(other.stdout)
+                self.assertEqual("busy", result["status"])
+                self.assertEqual("none", result["notification"])
+                self.assertNotIn("next_check_at", result)
+                self.assertFalse(state.exists())
 
     def test_automatic_expiry_and_force_refresh_and_return_decision_without_hashes(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
@@ -195,6 +290,19 @@ class UpdateTests(unittest.TestCase):
             self.assertIn("current_hashes", self.updater.load_state(manager.state_file)["check_result"])
             self.assertFalse(self._check(manager, physical, force=True, automatic=True)["cached"])
             self.assertEqual(3, opener.call_count)
+
+    def test_full_check_reads_one_installer_record_and_hashes_each_managed_skill_once(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            manager, physical, _manifest, _opener = self._public_fixture(Path(temporary))
+            self._skill(physical, "other", "unrelated")
+            entries = self._locks("alpha", "other")
+            entries["other"]["source"] = "another/repository"
+            self._write_lock(physical, entries)
+            with mock.patch.object(self.updater, "_lock_entries", wraps=self.updater._lock_entries) as records, \
+                mock.patch.object(self.updater, "content_hash", wraps=self.updater.content_hash) as hashes:
+                self.assertEqual("up_to_date", self._check(manager, physical, automatic=True)["status"])
+            records.assert_called_once_with()
+            hashes.assert_called_once_with(physical / "alpha")
 
     def test_automatic_settings_root_changes_invalidate_cache(self) -> None:
         for changed in ("physical", "usage"):
@@ -304,6 +412,81 @@ class UpdateTests(unittest.TestCase):
             self.assertFalse(self.updater._source_is_public({**entry, "skillPath": path}, "alpha"))
         self.assertFalse(self.updater._source_is_public({**entry, "source": "other/repo"}, "alpha"))
 
+    def test_xdg_installer_lock_has_exclusive_precedence(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            manager, physical, _manifest, _opener = self._public_fixture(base)
+            xdg = base / "other state"
+            lock_path = xdg / "skills" / ".skill-lock.json"
+            lock_path.parent.mkdir(parents=True)
+            self.assertEqual("up_to_date", self._check(manager, physical, automatic=True)["status"])
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(xdg)}):
+                changed = self._check(manager, physical, automatic=True)
+                self.assertFalse(changed["cached"])
+                self.assertEqual(["alpha"], changed["unmanaged"])
+                shutil.copyfile(physical.parent / ".skill-lock.json", lock_path)
+                self._write_lock(physical, {})
+                result = self._check(manager, physical, force=True)
+                self.assertEqual("up_to_date", result["status"])
+                self.assertEqual(result["current_hashes"], self.updater.load_state(manager.state_file)["installation_baselines"])
+                self.assertIn("alpha", result["current_hashes"])
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": "relative"}):
+                self.assertIn("XDG_STATE_HOME", self._check(manager, physical, force=True)["error"])
+
+    def test_xdg_rollback_and_retirement_only_change_the_active_cli_record(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            xdg = base / "xdg"
+            active = xdg / "skills" / ".skill-lock.json"
+            active.parent.mkdir(parents=True)
+            manager, physical, _state, default, manifest = self._retire_fixture(base)
+            original = default.read_bytes()
+            active.write_bytes(original)
+            default.write_bytes(b"untouched")
+            with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(xdg)}):
+                self._retire(manager, physical)
+                self.assertNotIn("retired-skill", json.loads(active.read_bytes())["skills"])
+                self.assertEqual(b"untouched", default.read_bytes())
+                before = active.read_bytes()
+                manifest["skills"]["replacement-skill"]["content_sha256"] = "a" * 64
+
+                def fail_install(*_args, **_kwargs):
+                    active.write_bytes(b"interrupted")
+                    raise OSError("interrupted install")
+
+                with mock.patch.object(self.updater.Path, "home", return_value=base), \
+                    mock.patch.object(self.updater, "_run", side_effect=fail_install), \
+                    self.assertRaisesRegex(OSError, "interrupted install"):
+                    manager._apply_public(physical, manifest["snapshot_id"], ("replacement-skill",))
+                self.assertEqual(before, active.read_bytes())
+                self.assertEqual(b"untouched", default.read_bytes())
+
+    def test_public_root_does_not_discover_parent_git_or_require_git(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            manager, physical, _manifest, opener = self._public_fixture(base)
+            (base / ".git").mkdir()
+            with mock.patch.object(self.updater.Path, "home", return_value=base), mock.patch.object(
+                self.updater, "load_settings", return_value=(physical, physical)
+            ), mock.patch.object(self.updater, "_run", side_effect=AssertionError("must not invoke Git")):
+                self.assertEqual("public", manager.check(automatic=True)["mode"])
+            opener.assert_called_once()
+
+    def test_git_root_must_match_configured_installation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            manager, physical, _manifest, opener = self._public_fixture(base)
+            (physical / ".git").mkdir()
+            with mock.patch.object(self.updater, "load_settings", return_value=(physical, physical)), mock.patch.object(
+                self.updater, "_run"
+            ) as run, mock.patch.object(self.updater, "git_check", side_effect=AssertionError("unexpected fetch")):
+                for code, root in ((0, base), (1, "")):
+                    run.return_value = subprocess.CompletedProcess([], code, str(root), "not a repository")
+                    self.assertEqual("error", manager.check(force=True)["status"])
+                run.return_value = subprocess.CompletedProcess([], 0, str(physical), "")
+                self.assertEqual(physical, self.updater._git_root(physical))
+            opener.assert_not_called()
+
     def test_declining_update_keeps_checks_and_never_runs_installer(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             manager, physical, manifest, opener = self._public_fixture(Path(temporary))
@@ -373,13 +556,46 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual("{", manager.state_file.read_text(encoding="utf-8"))
             with mock.patch.object(self.updater, "state_path", return_value=manager.state_file), mock.patch("builtins.print") as output:
                 self.assertEqual(1, self.updater.main(["check", "--json"]))
-            self.assertEqual("error", json.loads(output.call_args.args[0])["status"])
+            error = json.loads(output.call_args.args[0])
+            self.assertEqual("error", error["status"])
+            self.assertTrue(error["non_blocking"])
+            self.assertEqual("report", error["notification"])
+            self.assertNotIn("next_check_at", error)
+
+    def test_check_cli_returns_json_when_state_location_is_unavailable(self) -> None:
+        with mock.patch.object(self.updater, "state_path", side_effect=self.updater.UpdateError("state unavailable")), \
+            mock.patch("builtins.print") as output:
+            self.assertEqual(1, self.updater.main(["check", "--automatic", "--json"]))
+        self.assertTrue(json.loads(output.call_args.args[0])["non_blocking"])
+
+    def test_state_location_must_not_be_relative_to_the_current_project(self) -> None:
+        field = "LOCALAPPDATA" if os.name == "nt" else "XDG_STATE_HOME"
+        with mock.patch.dict(os.environ, {field: "relative"}), self.assertRaisesRegex(self.updater.UpdateError, field):
+            self.updater.state_path()
+
+    def test_bad_manifest_cannot_be_cached_as_up_to_date(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            manager, physical, manifest, opener = self._public_fixture(Path(temporary))
+            for change in ({"skills": {}}, {"snapshot_id": " "}, {"repository": "other/repo"}):
+                with self.subTest(change=change):
+                    opener.side_effect = lambda *_args, **_kwargs: Response({**manifest, **change})
+                    result = self._check(manager, physical, automatic=True)
+                    self.assertEqual("error", result["status"])
+                    self.assertNotIn("next_check_at", result)
+                    self.assertIsNone(self.updater.load_state(manager.state_file)["last_check_at"])
+            opener.side_effect = lambda *_args, **_kwargs: Response(manifest)
+            self.assertFalse(self._check(manager, physical, automatic=True)["cached"])
 
     def test_cached_result_shape_and_installer_lock_fail_explicitly(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             manager, physical, _manifest, _opener = self._public_fixture(Path(temporary))
             self._check(manager, physical)
             state = self.updater.load_state(manager.state_file)
+            version = state["check_result"].pop("schema_version")
+            self.updater.save_state(manager.state_file, state)
+            with self.assertRaisesRegex(self.updater.UpdateError, "schema_version"):
+                self._check(manager, physical, automatic=True)
+            state["check_result"]["schema_version"] = version
             del state["check_result"]["updates"]
             self.updater.save_state(manager.state_file, state)
             with self.assertRaisesRegex(self.updater.UpdateError, "change lists"):
@@ -420,6 +636,23 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual("up_to_date", self._check(manager, physical, force=True)["status"])
             self.assertEqual(original, self.updater.load_state(manager.state_file)["installation_baselines"]["alpha"])
 
+    def test_failed_check_of_another_installation_preserves_the_verified_baseline(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            base = Path(temporary)
+            manager, original, manifest, opener = self._public_fixture(base / "first")
+            self._check(manager, original)
+            before = self.updater.load_state(manager.state_file)
+            _, other, _, _ = self._public_fixture(base / "second")
+            with mock.patch.object(self.updater, "fetch_manifest", side_effect=self.updater.UpdateError("offline")):
+                self.assertEqual("error", self._check(manager, other)["status"])
+            after = self.updater.load_state(manager.state_file)
+            self.assertIsNone(after["check_result"])
+            for field in ("installation_root", "installation_baselines", "public_snapshot_id"):
+                self.assertEqual(before[field], after[field])
+            manifest["skills"]["alpha"]["content_sha256"] = "a" * 64
+            self.assertEqual(["alpha"], self._check(manager, original)["updates"])
+            self.assertEqual(2, opener.call_count)
+
     def test_git_cache_tracks_local_identity_and_never_prompts_for_dirty_worktree(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             root = Path(temporary)
@@ -446,12 +679,13 @@ class UpdateTests(unittest.TestCase):
                 ):
                     values[arguments] = value
                     self.assertFalse(manager.check()["cached"])
-                values[("status", "--porcelain=v1")] = " M alpha/SKILL.md"
+                values[("status", "--porcelain=v1")] = "?? private-local-name.txt"
                 result["dirty"] = True
                 dirty = manager.check()
                 self.assertEqual("report", dirty["notification"])
                 self.assertEqual(6, check.call_count)
             self.assertNotIn("https://example.com", manager.state_file.read_text(encoding="utf-8"))
+            self.assertNotIn("private-local-name", manager.state_file.read_text(encoding="utf-8"))
 
     def test_blocked_apply_rejects_selection_without_invoking_installer(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
@@ -601,7 +835,7 @@ class UpdateTests(unittest.TestCase):
                 installed,
                 self._manifest(latest, ["alpha", "beta", "new-skill", "unmanaged"]),
                 state,
-                lock_entries=self._locks("alpha", "beta"),
+                local_hashes=self.updater.public_hashes(installed, self._locks("alpha", "beta")),
             )
             self.assertEqual(["alpha"], result["updates"])
             self.assertEqual(["new-skill"], result["available"])
@@ -622,7 +856,7 @@ class UpdateTests(unittest.TestCase):
                 installed,
                 self._manifest(latest, ["alpha"]),
                 self.updater._empty_state(),
-                lock_entries=self._locks("alpha"),
+                local_hashes=self.updater.public_hashes(installed, self._locks("alpha")),
             )
             self.assertEqual([], result["updates"])
             self.assertEqual("installation baseline is missing", result["blocked"]["alpha"])
@@ -734,6 +968,7 @@ class UpdateTests(unittest.TestCase):
                 self.assertEqual("installed", (physical / "alpha" / "SKILL.md").read_text(encoding="utf-8"))
                 self.assertEqual(before_lock, lock_path.read_bytes())
                 self.assertEqual(before_state, manager.state_file.read_bytes())
+                self.assertEqual([], list(base.glob("update-state-*.tmp")))
 
     def test_public_apply_preserves_local_runtime_directories_and_rolls_back_conflicts(self) -> None:
         for conflict in (False, True):
@@ -777,6 +1012,23 @@ class UpdateTests(unittest.TestCase):
                     self.assertEqual(before_state, manager.state_file.read_bytes())
                     self.assertFalse((physical / "alpha" / "tools" / "local" / "unexpected.json").exists())
 
+    def test_apply_blocks_unpreserved_local_data_before_starting_the_installer(self) -> None:
+        for relative in ("references/settings.json", "tests/test-output/result", ".git/config", "nested/.git"):
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+                base = Path(temporary)
+                manager, physical, manifest, _ = self._public_fixture(base)
+                self._check(manager, physical)
+                local = physical / "alpha" / relative
+                local.parent.mkdir(parents=True, exist_ok=True)
+                local.write_bytes(b"local changes")
+                manifest["skills"]["alpha"]["content_sha256"] = "a" * 64
+                with mock.patch.object(self.updater.Path, "home", return_value=base), mock.patch.object(
+                    self.updater, "_run", side_effect=AssertionError("installer must not start")
+                ):
+                    with self.assertRaisesRegex(self.updater.UpdateError, "not eligible|Git metadata"):
+                        manager._apply_public(physical, manifest["snapshot_id"], ("alpha",))
+                self.assertEqual(b"local changes", local.read_bytes())
+
     def test_public_apply_rejects_local_reparse_point_before_installing(self) -> None:
         with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
             base = Path(temporary)
@@ -806,19 +1058,62 @@ class UpdateTests(unittest.TestCase):
             return mapping[arguments]
 
         def runs(command, **_kwargs):
-            if "fetch" in command:
-                return subprocess.CompletedProcess(command, 0, "", "")
             if "merge-base" in command and command[-2:] == ["local", "remote"]:
                 return subprocess.CompletedProcess(command, 0, "", "")
             return subprocess.CompletedProcess(command, 1, "", "")
 
-        with mock.patch.object(self.updater, "_git_value", side_effect=values), mock.patch.object(
-            self.updater, "_run", side_effect=runs
-        ):
+        with mock.patch.object(self.updater, "_git_fetch"), \
+            mock.patch.object(self.updater, "_git_value", side_effect=values), \
+            mock.patch.object(self.updater, "_run", side_effect=runs):
             result = self.updater.git_check(root)
         self.assertEqual("update_available", result["status"])
         self.assertTrue(result["dirty"])
         self.assertEqual(["new-skills/SKILL.md"], result["changed_paths"])
+
+    def test_git_comparison_error_is_not_cached_as_diverged(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            root = Path(temporary)
+            manager = self.updater.UpdateManager(SKILL_ROOT, state_file=root / "state.json")
+
+            def value(_root, *args):
+                return "upstream" if args == ("rev-parse", "main") else "main"
+
+            with mock.patch.object(self.updater, "load_settings", return_value=(root, root)), \
+                mock.patch.object(self.updater, "_git_root", return_value=root), \
+                mock.patch.object(self.updater, "_git_value", side_effect=value), \
+                mock.patch.object(self.updater, "_git_fetch") as fetch, \
+                mock.patch.object(self.updater, "_run", side_effect=[
+                    subprocess.CompletedProcess([], code) for code in (128, 1, 1)
+                ]):
+                failed = manager.check(automatic=True)
+                self.assertEqual("error", failed["status"])
+                self.assertNotIn("next_check_at", failed)
+                self.assertEqual("diverged", manager.check(automatic=True)["status"])
+                self.assertEqual(2, fetch.call_count)
+
+    def test_git_fetch_does_not_prompt_leak_remote_or_cache_network_failure(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="update-test-") as temporary:
+            root = Path(temporary)
+            manager = self.updater.UpdateManager(SKILL_ROOT, state_file=root / "state.json")
+            with mock.patch.object(self.updater, "load_settings", return_value=(root, root)), \
+                mock.patch.object(self.updater, "_git_root", return_value=root), \
+                mock.patch.object(self.updater, "_git_value", return_value="main"), \
+                mock.patch.object(subprocess, "run", side_effect=[
+                    subprocess.TimeoutExpired("git", 15),
+                    subprocess.CompletedProcess([], 128, "", "failed for https://user:private-value@example.invalid"),
+                ]) as run:
+                for reason in ("timed out", "failed"):
+                    result = manager.check(automatic=True)
+                    self.assertIn(reason, result["error"])
+                    self.assertTrue(result["non_blocking"])
+                    self.assertNotIn("next_check_at", result)
+                    self.assertNotIn("private-value", manager.state_file.read_text(encoding="utf-8"))
+                    self.assertNotIn("private-value", result["error"])
+            self.assertEqual(2, run.call_count)
+            self.assertIn("credential.interactive=false", run.call_args.args[0])
+            self.assertEqual("0", run.call_args.kwargs["env"]["GIT_TERMINAL_PROMPT"])
+            self.assertEqual(subprocess.DEVNULL, run.call_args.kwargs["stdin"])
+            self.assertEqual(15, run.call_args.kwargs["timeout"])
 
     def test_git_apply_rejects_dirty_or_diverged(self) -> None:
         manager = object.__new__(self.updater.UpdateManager)
@@ -849,7 +1144,7 @@ class UpdateTests(unittest.TestCase):
                 manager._apply_git(root, "stale")
             run.assert_not_called()
             self.assertEqual("updated", manager._apply_git(root, "id")["status"])
-            run.assert_called_once_with(["git", "-C", str(root), "merge", "--ff-only", "id"])
+            run.assert_called_once_with(["git", "-C", str(root), "merge", "--ff-only", "--no-overwrite-ignore", "id"])
             value.assert_called_once_with(root, "rev-parse", "HEAD")
             value.return_value = "unexpected"
             with self.assertRaisesRegex(self.updater.UpdateError, "HEAD does not match"):
@@ -921,7 +1216,7 @@ class UpdateTests(unittest.TestCase):
             state = self.updater.load_state(state_file)
             state["cache_context"] = {"mode": "public", "physical_root": str(physical), "usage_root": str(physical)}
             state["check_result"] = self.updater.public_check(
-                physical, manifest, state, lock_entries=self._locks("replacement-skill")
+                physical, manifest, state, local_hashes=self.updater.public_hashes(physical, self._locks("replacement-skill"))
             )
             self.updater.save_state(state_file, state)
             self.assertEqual("retired", self._retire(manager, physical)["status"])

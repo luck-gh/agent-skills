@@ -9,8 +9,8 @@
   },
   "models": [
     {
-      "model_id": "gpt-6.2-astra",
-      "display_name": "GPT-6.2 Astra",
+      "model_id": "gpt-6.3-astra",
+      "display_name": "GPT-6.3 Astra",
       "level_ids": [
         "L4"
       ],
@@ -28,7 +28,7 @@
       "availability": "schema-gated",
       "source_ids": [
         "runtime-contract",
-        "official-gpt-6-2-release",
+        "official-gpt-6-3-release",
         "official-model-selection",
         "local-routing-policy"
       ]
@@ -126,6 +126,11 @@
       "source_id": "official-model-selection",
       "kind": "official-documentation",
       "location": "https://learn.chatgpt.com/docs/model-selection"
+    },
+    {
+      "source_id": "official-gpt-6-3-release",
+      "kind": "official-documentation",
+      "location": "https://learn.chatgpt.com/docs/whats-new/gpt-63-astra"
     },
     {
       "source_id": "official-gpt-6-2-release",

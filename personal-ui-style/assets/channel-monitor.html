@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>通道监控 · 离线演示</title>
+<link rel="icon" type="image/png" sizes="32x32" href="data:image/png;base64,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">
+<style>
+:root {
+  color-scheme:light;
+  --back:#edf2f4; --paper:#fff; --ink:#142f45; --muted:#506678; --line:#d5dfe4;
+  --accent:#006c68; --on:#fff; --wash:#e4f4f0; --hover:#f3f7f8;
+  --pending:#805000; --waiting:#fff2d3; --error:#a72d2d; --bad:#fff0ed;
+  --focus:#245ec8;
+}
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --back:#101920; --paper:#172630; --ink:#edf4f6; --muted:#abc0ca; --line:#364d59;
+  --accent:#63d9c9; --on:#0a2728; --wash:#193c3e; --hover:#1c323e;
+  --pending:#ffd484; --waiting:#453719; --error:#ffaba6; --bad:#4d292b;
+  --focus:#91bbff;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--back);color:var(--ink);font:1rem/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:66rem;margin:clamp(1rem,6vh,4rem) auto;padding:0 clamp(.75rem,3vw,2rem)}
+header,.bar,.tools,.trace,footer,.data,.choice,.label{display:flex;align-items:center}
+header,.bar,.trace,footer{justify-content:space-between;flex-wrap:wrap;gap:.75rem}
+header{margin-bottom:1.3rem}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.3;letter-spacing:.02em}
+h2{font-size:1.13rem}
+header p{font-size:.84rem;font-weight:600;letter-spacing:.09em;color:var(--accent);margin-bottom:.25rem}
+button,input{font:inherit;color:inherit;accent-color:var(--accent)}
+button,input[type=text]{border:1px solid var(--line);border-radius:.4rem;background:var(--paper);min-height:2.4rem}
+button{padding:.4rem .875rem;font-size:.9rem;font-weight:600;white-space:nowrap;cursor:pointer;transition:transform 140ms ease-out}
+button:disabled{color:var(--muted);background:var(--hover);cursor:default;font-weight:400}
+button.primary:enabled{color:var(--on);background:var(--accent);border-color:var(--accent)}
+button:active:enabled{transform:scale(.97);transition:none}
+@media(hover:hover){button:enabled:hover{box-shadow:inset 0 0 0 1px var(--accent)}button.primary:enabled:hover{filter:brightness(1.1)}}
+@media(prefers-reduced-motion:reduce){button:active:enabled,button{transition:none;transform:none}}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+input[type=checkbox]{width:1.08rem;height:1.08rem;margin:0;flex:none}
+input[type=text]{width:6.25rem;padding:.3rem .5rem;text-align:right;border-color:var(--muted);background:var(--hover)}
+input[aria-invalid=true]{border-color:var(--error)}
+.choice{gap:.62rem;min-height:2.5rem;cursor:pointer}
+section{background:var(--paper);border:1px solid var(--line);border-radius:.85rem;overflow:clip}
+.bar,.trace,.row,.notice{padding-inline:clamp(.85rem,2.6vw,1.65rem)}
+.trace{padding-block:1.2rem;gap:1.1rem;background:linear-gradient(105deg,var(--wash),var(--paper))}
+.trace p,.label,.unit,footer,.columns,.bar p,.note{color:var(--muted);font-size:.875rem}
+.trace strong,.num,.data input,.bar p{font-family:Consolas,"SFMono-Regular",monospace;font-variant-numeric:tabular-nums}
+.trace strong{font-size:2.5rem;font-weight:600;line-height:1.1;display:inline-block;text-align:right;min-width:5ch;letter-spacing:-.04em}
+.trace .unit{font-size:1.2rem}
+.label{gap:.55rem;margin-bottom:.3rem}
+#runState{font-weight:600;color:var(--accent)}
+.plot{flex:1;min-width:10rem}
+svg{display:block;width:100%;height:4.5rem;overflow:visible}
+.grid{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+#curve{fill:none;stroke:var(--accent);stroke-width:2.4;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.axis{display:flex;justify-content:space-between;gap:.5rem;font-size:.75rem;color:var(--muted)}
+#run{width:7rem}
+.bar{padding-block:1rem;border-top:1px solid var(--line)}
+.bar p{font-family:inherit;margin-top:.12rem}
+.tools{gap:.6rem}
+#apply{min-width:8rem}
+.row{display:grid;grid-template-columns:1fr 1fr 1.08fr 1.42fr 1.16fr;align-items:center;gap:1rem;padding-block:.75rem;border-top:1px solid var(--line)}
+.columns{background:var(--hover);padding-block:.55rem}
+.data{gap:.38rem;justify-content:flex-end}
+.num{font-size:1.08rem;flex:0 0 5.2ch;text-align:right}
+.channel{font-weight:600;letter-spacing:.03em}
+.cell{text-align:right}
+.state{justify-self:end;font-size:.86rem;font-weight:600;padding:.24rem .52rem;border-radius:.32rem;background:var(--wash);color:var(--accent)}
+[data-state=pending] .state{background:var(--waiting);color:var(--pending)}
+[data-state=error] .state{background:var(--bad);color:var(--error)}
+.note{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.notice{color:var(--muted);padding-bottom:.9rem;font-size:.875rem;min-height:2.3rem}
+footer{margin-top:.8rem;font-size:.84rem}
+@media(max-width:46rem){
+  .columns{display:none}
+  .row{grid-template-columns:1fr 1fr 6.8rem;gap:.35rem .6rem}
+  .channel{grid-column:1/3;grid-row:1}
+  .state{grid-column:3;grid-row:1}
+  .note{display:block;position:static;width:auto;height:auto;overflow:visible;clip-path:none;margin-bottom:.25rem}
+  .cell{text-align:left}
+  .data{justify-content:flex-start;gap:.25rem;min-height:2.4rem}
+  .edit{text-align:right}
+  .edit .data{justify-content:flex-end}
+  .state{white-space:nowrap}
+  .trace .plot{flex-basis:100%;order:3}
+}
+@media(max-width:32rem){
+  .bar .tools{width:100%}
+  .tools button{flex:1}
+  .trace{gap:.65rem}
+  .data input{width:5rem}
+  .num{font-size:1rem}
+  .row{gap:.35rem}
+  .axis{font-size:.7rem}
+  .notice{min-height:3.6rem}
+}
+@media(max-width:22rem){
+  .row{grid-template-columns:1fr 1fr}
+  .notice{min-height:4.9rem}
+  .channel{grid-column:1}
+  .state{grid-column:2}
+  .edit{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+  .edit .note{margin:0}
+  .edit input{width:6.25rem}
+  .tools{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><p>离线演示 / 合成数据</p><h1>通道监控</h1></div>
+    <button type="button" id="theme">深色主题</button>
+  </header>
+  <section aria-label="电压监控和设定">
+    <div class="trace">
+      <div>
+        <div class="label">CH 01 <span id="runState">已暂停</span></div>
+        <strong id="current"></strong> <span class="unit">V</span>
+      </div>
+      <div class="plot">
+        <svg viewBox="0 0 500 70" preserveAspectRatio="none" role="img" aria-labelledby="chartTitle">
+          <title id="chartTitle"></title>
+          <path class="grid" d="M0 5H500 M0 35H500 M0 65H500"/>
+          <polyline id="curve"/>
+        </svg>
+        <div class="axis"><span>近 48 次读数</span><span id="range"></span></div>
+      </div>
+      <button type="button" id="run">开始采集</button>
+    </div>
+    <div class="bar">
+      <div><h2>通道设置</h2><p id="summary"></p></div>
+      <div class="tools">
+        <button type="button" id="query">查询</button>
+        <button type="button" class="primary" id="apply" disabled>应用所选</button>
+      </div>
+    </div>
+    <p id="notice" class="notice" role="status">改两行目标电压, 试着只勾选一行应用. 范围 0 至 30 V, 最多两位小数.</p>
+    <div class="row columns" aria-hidden="true">
+      <span>选择通道</span><span class="cell">实时读数</span><span class="cell">确认设定</span><span class="cell">目标电压</span><span class="cell">状态</span>
+    </div>
+    <div id="rows"></div>
+  </section>
+  <footer>
+    <label class="choice"><input type="checkbox" id="fail">模拟超时 (下次应用的首个通道)</label>
+    <p>仅在当前页面模拟, 刷新即可重置</p>
+  </footer>
+</main>
+<template id="channel">
+  <div class="row" role="group">
+    <label class="choice channel"><input type="checkbox"><span></span></label>
+    <div class="cell"><span class="note">实时读数</span><div class="data"><span class="num actual"></span><span class="unit">V</span></div></div>
+    <div class="cell"><span class="note">确认设定</span><div class="data"><span class="num confirmed"></span><span class="unit">V</span></div></div>
+    <label class="cell edit"><span class="note">目标电压</span><span class="data"><input type="text" inputmode="decimal" autocomplete="off"><span class="unit">V</span></span></label>
+    <span class="state"></span>
+  </div>
+</template>
+<script>
+const byId = id => document.getElementById(id);
+const notice = byId('notice');
+const apply = byId('apply');
+const channels = [10, 5, 3.3, 12].map((value, index) => {
+  const row = byId('channel').content.firstElementChild.cloneNode(true);
+  const name = 'CH 0' + (index + 1);
+  row.setAttribute('aria-label', name);
+  row.querySelector('.channel span').textContent = name;
+  const check = row.querySelector('[type=checkbox]');
+  const field = row.querySelector('[type=text]');
+  const state = row.querySelector('.state');
+  state.id = 'state-' + index;
+  check.setAttribute('aria-label', '选择 ' + name);
+  field.setAttribute('aria-label', name + ' 目标电压 (V)');
+  field.setAttribute('aria-describedby', state.id);
+  field.value = value.toFixed(2);
+  const item = { row, name, value, field, check, state, failed: false };
+  field.addEventListener('input', () => {
+    item.failed = false;
+    update();
+    notice.textContent = invalid(item) ? '请输入 0 至 30 V 的数字, 最多两位小数.' : '查询保留草稿. 应用只修改已勾选且有变化的通道.';
+  });
+  check.addEventListener('change', update);
+  byId('rows').append(row);
+  return item;
+});
+
+const invalid = c => !/^\d{1,2}(?:\.\d{1,2})?$/.test(c.field.value) || Number(c.field.value) > 30;
+const dirty = c => invalid(c) || Number(c.field.value) !== c.value;
+const selected = () => channels.filter(c => c.check.checked && dirty(c));
+function update() {
+  for (const c of channels) {
+    c.row.querySelector('.confirmed').textContent = c.value.toFixed(2);
+    c.field.setAttribute('aria-invalid', String(invalid(c)));
+    c.row.dataset.state = invalid(c) || c.failed ? 'error' : dirty(c) ? 'pending' : 'ready';
+    c.state.textContent = invalid(c) ? '检查输入' : c.failed ? '超时待重试' : dirty(c) ? '待应用' : '已同步';
+  }
+  const queue = selected();
+  byId('summary').textContent = '待应用 ' + channels.filter(dirty).length + ' 项 · 其中已选 ' + queue.length + ' 项';
+  apply.disabled = !queue.length || queue.some(invalid);
+  apply.textContent = (queue.some(c => c.failed) ? '重试所选' : '应用所选') + ' (' + queue.length + ')';
+}
+
+// 仅模拟一组电压读数. 采集与设定相互独立, 查询不改输入框.
+let tick = 0;
+const pattern = [-1,0,2,1,0,1,-1,-2,0,1,0,-1,1,2,0,0];
+const sample = (i, t) => Math.max(0, Math.round(channels[i].value * 100) + pattern[(t + 7 * i) % pattern.length]) / 100;
+const historyValues = Array.from({length:48}, (_, i) => sample(0, i + 1));
+function draw() {
+  channels.forEach((c, i) => c.row.querySelector('.actual').textContent = sample(i, tick).toFixed(2));
+  byId('current').textContent = sample(0, tick).toFixed(2);
+  const low = Math.min(...historyValues), high = Math.max(...historyValues);
+  const range = low.toFixed(2) + ' – ' + high.toFixed(2) + ' V';
+  byId('range').textContent = range;
+  byId('chartTitle').textContent = 'CH 01 最近 48 次读数, 范围 ' + range;
+  byId('curve').setAttribute('points', historyValues.map((v,i) =>
+    (i * 500 / 47) + ',' + (high === low ? 35 : 65 - 60 * (v - low) / (high - low))).join(' '));
+}
+function query() {
+  tick++;
+  historyValues.shift();
+  historyValues.push(sample(0, tick));
+  draw();
+}
+byId('query').onclick = () => {
+  query();
+  notice.textContent = '已查询 4 个通道, 草稿和选择保持不变.';
+};
+let timer = null;
+byId('run').onclick = () => {
+  const start = timer === null;
+  if (start) {
+    query();
+    timer = setInterval(query, 1000);
+  } else {
+    clearInterval(timer);
+    timer = null;
+  }
+  byId('runState').textContent = start ? '采集中' : '已暂停';
+  byId('run').textContent = start ? '停止采集' : '开始采集';
+  notice.textContent = start ? '每秒采集一次, 可随时停止.' : '采集已停止, 最后一次读数已保留.';
+};
+apply.onclick = () => {
+  const queue = selected();
+  const failed = byId('fail').checked ? queue[0] : null;
+  byId('fail').checked = false;
+  for (const c of queue) {
+    c.failed = c === failed;
+    if (!c.failed) {
+      c.value = Number(c.field.value);
+      c.field.value = c.value.toFixed(2);
+      c.check.checked = false;
+    }
+  }
+  update();
+  query();
+  notice.textContent = failed
+    ? failed.name + ' 模拟超时, 已保留草稿和原值. 可重试所选. 其余已确认 ' + (queue.length - 1) + ' 项.'
+    : '已确认 ' + queue.length + ' 项, 其余通道保持原设定.';
+  if (apply.disabled) queue[0].field.focus();
+};
+function theme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  byId('theme').textContent = dark ? '浅色主题' : '深色主题';
+}
+byId('theme').onclick = () => theme(document.documentElement.dataset.theme !== 'dark');
+theme(matchMedia('(prefers-color-scheme:dark)').matches);
+update();
+draw();
+</script>
+</body>
+</html>

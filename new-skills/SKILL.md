@@ -1,6 +1,6 @@
 ---
 name: new-skills
-description: 创建,安装,修改和验收 Skill 的生命周期入口,包括配置物理与使用地址,迁移,分发及查询或升级已安装 Skill.用于变更 Skill 内容,结构或接入方式及其规划;不用于仅阅读,使用或解释现有 Skill,也不用于普通项目初始化.
+description: 创建,安装,修改和验收 Skill,管理发现目录,迁移,分发与升级.也用于预览或授权投稿已有 Skill 的改进和自建 Skill,向公共仓库提 PR.不用于仅阅读或调用现有 Skill,普通项目初始化或无关 PR.
 ---
 
 # Skill lifecycle
@@ -14,6 +14,7 @@ description: 创建,安装,修改和验收 Skill 的生命周期入口,包括配
 3. 用具体用例确认触发,输入,成果,文件所有权与验收范围.改进已有 Skill 时先定位真实使用问题或明确的新需求,固定当前工作区基线和成功标准,不按评分或篇幅寻找修改理由.检查现有能力,调用方和职责重叠后再决定保留或修改;合并或删除整个 Skill,改名或显著改变职责需要用户确认,不为减少入口而强行重构.
 4. 新名称使用小写 hyphen-case.先根据显式路径,已有 Skill 实体及用户指定的归属确定项目级或系统级.显式 physical dir 或 physical parent 始终优先;项目级按下节确定路径,不读取全局路径设置.修订已有 Skill 先确认维护者授权及其指定的源码位置,在该处原位编辑.使用分发包或持有可写副本不授予上游维护权.只有系统级任务缺少必需路径,或用户明确要求配置系统级默认值时,读取 [skill-local settings](references/local-settings.md);不为已确定的目标强制补建设置.归属或项目根确实不明时只询问缺失信息,不猜测或搬迁.
 5. 系统级安装需按 [安装与自动检查接入](references/update-installation.md) 建立安装基线和宿主触发入口.收到宿主自动检查结果,用户明确查询更新/升级,或要求暂缓/恢复升级询问时,读取 [仓库更新契约](references/repository-updates.md).已接入安装在使用时按 24 小时成功缓存自动检查,发现更新先询问;用户说近期不更新则只检查并报告.源码维护,项目级创建/修改和设计参考研究不触发安装更新,显式只读,禁止联网或禁止写状态时跳过.
+6. 用户提出分享 Skill 改进,投稿自建 Skill,预览或提交至公共仓库,或本轮命中明确的投稿授权时,按[投稿流程](references/contributing.md)处理.区分本地修改与公开投稿.用户自行决定每个新增 Skill 是否公开.安装,升级,本地提交或测试通过均不授权上传.不扫描其他 Skill,不在更新检查中投稿.
 
 Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或其他副作用授权.
 
@@ -46,6 +47,7 @@ Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或
 | Public entry | Implementation | Reason and use |
 | --- | --- | --- |
 | [scripts/check_content_style.py](scripts/check_content_style.py) | 同一文件 | 检查明确传入的 Skill 中文正文标点. |
+| [scripts/contribute.py](scripts/contribute.py) | 同一文件 | 离线预览单个 Skill 的候选改动,授权后通过个人 fork 提 PR,或只读检查 PR 合并结果. |
 | [scripts/ensure_skill_entry.py](scripts/ensure_skill_entry.py) | 同一文件 | 检查或创建目标平台声明的单一 discovery entry. |
 | [scripts/manage_updates.py](scripts/manage_updates.py) | 同一文件 | 检查 Git 真源或公共安装,授权后升级,并收尾已完成的公共改名安装记录. |
 | [scripts/validate_skill.py](scripts/validate_skill.py) | 同一文件 | 只读检查通用 Skill 分发契约,不执行领域行为. |
@@ -58,5 +60,6 @@ Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或
 
 1. 修改前确定本轮验收用例.吸收使用反馈时,先按[修订与验收契约](references/validation-contract.md#evidence-led-revision)判断归属,选择修正规则或工具的位置,再判断哪些原因值得保留.验证 Skill 或修改验收流程时按该契约选择静态检查,相关测试和行为对照.规划仅交付方案与未验证项,不执行实施门禁.
 2. 实施完成后运行通用 validator,目标平台 validator 与内容风格检查.对官方 OpenAI Skill 使用 `$skill-creator` 的 `quick_validate.py`;领域逻辑变更运行相关既有测试并补必要回归.不无条件叠加无关测试.
+   用户自建的可独立分发 Skill 验收通过后,若未表达意愿且适合公开,可在交付时简短提示可选投稿.不因此联网或等待答复.用户限定本地,拒绝投稿,涉及项目私有内容或普通维护任务时不提示.已授权的投稿在验收通过后继续,仅报告 PR 链接或阻断原因.
 3. 完成标准:保留或明确获准调整的能力成立,触发与分支可辨识,必要安全指导未丢失,范围与授权未越界,适用验证有结果,冲突和未验证项如实列出.已安装 Skill 改名还须核对配置保留,新入口实际 target 与可读内容,旧入口及安装记录收口;任一步未完成就区分“内容已更新”和“安装未完成”,不能用 `updated` 或 `no_changes` 代替整体验收.不以文档变短或静态通过代替行为正确.
 4. 报告授权范围,文件所有权,content,metadata,settings,discovery,validator,测试,第三方依赖及未解决冲突.安装验收包含基线,实际生效的自动检查入口与新会话验证;未验证时不能宣称自动检查已启用.自动检查仅按 notification 报告新结果,缓存命中不重复询问.只有相关证据充分时才宣称完成.
