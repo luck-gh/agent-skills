@@ -1,6 +1,6 @@
 {
-  "content_sha256": "8a73f44079f13e319e0d9d174a04bbd2fc9b79dfec6b002d0e1caa5a243b7717",
-  "generated_at": "2026-12-17T10:24:50Z",
+  "content_sha256": "c4f960d621f2a0a7dcceca4166942e763634ece61cf3af6ef755cee5067443cd",
+  "generated_at": "2026-12-17T10:45:28Z",
   "repository": "luck-gh/agent-skills",
   "schema_version": 1,
   "skills": {
@@ -1383,5 +1383,5 @@
       "path": "windows-software-install"
     }
   },
-  "snapshot_id": "20261217T102450Z-8a73f44079f13e31"
+  "snapshot_id": "20261217T104528Z-c4f960d621f2a0a7"
 }
