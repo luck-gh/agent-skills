@@ -1,12 +1,12 @@
 # New-skills local settings
 
-只在系统级任务缺少必需的 physical root 或 usage root,或用户明确要求配置系统级默认值时读取本说明.先按入口确定作用域,显式路径始终优先;不需要 discovery 的任务不为此询问 usage root.
+新建个人 Skill,其他系统级任务缺少必需路径,或用户明确要求配置系统级默认值时读取本说明.先按入口确定作用域.用户显式指定的路径优先,其余所需路径直接使用已有有效配置,不重复询问.不需要 discovery 的任务不为此询问 usage root.
 
 项目级创建和编辑使用显式项目内路径,已有实体或 `<project-root>/skills/<name>`,不读取或写入这里的 settings,即使文件已存在也不采用其全局目录.缺少项目根时只确认项目根,不回退到全局设置.本配置仍仅保存系统级的两个路径候选,不添加 scope 或项目配置映射.已有系统级 Skill 的默认行为不变.
 
 ## Location and fields
 
-从当前 `SKILL.md` 所在的 physical skill dir 读取同级 `settings.json`.不得读取环境变量来改变位置,也不得搜索 discovery entry,仓库根或其他目录.随 skill 分发的 [settings.example.json](../settings.example.json) 只说明字段结构,不提供运行时值.文件必须精确包含以下字段:
+从 `new-skills` 自身的实体目录读取与 `SKILL.md` 同级的 `settings.json`.不得读取环境变量来改变位置,也不得搜索 discovery entry,仓库根或其他目录.随 skill 分发的 [settings.example.json](../settings.example.json) 只说明字段结构,不提供运行时值.文件必须精确包含以下字段:
 
 ```json
 {
@@ -32,12 +32,10 @@
 
 “先不要创建文件”,“只预览”,规划或只读限制同时约束目标产物与本 Skill 的配置.只报告拟用值和未执行动作,不保存 settings,也不把该轮路径输入留作后续写入授权.
 
-Physical root 与 usage root 相同时,consumer skill 直接位于 Agent 使用地址,不创建 discovery entry.两者不同时,settings 仍只保存两个 parent;具体 skill entry 需要按主流程另行检查冲突并取得创建授权.
-
 文件存在但 JSON 损坏,字段不符合契约或路径当前不可用时,报告失效项并询问本轮仍需要的值;不得把它当成首次缺失而自动覆盖.可用 example 确定字段和展示格式,但不得把占位符当成值或自动复制为 settings.
 
 ## Write boundary
 
 首次配置按上述明确流程创建 settings.其他场景只有用户明确要求保存或修改默认值,且完整真实值已通过验证时才能写入.不得创建空文件,占位文件或自动从 example 初始化.写前从当前 `SKILL.md` 核对精确的同级目标.文件使用 UTF-8 JSON,2 空格缩进,逐字段换行并保留末尾换行,不得压成单行.目标文件已存在时,完整 object 相同才视为幂等;内容不同时必须先展示变化并取得修改确认,然后以单文件原子替换写入,不得字段级合并.写后重新读取验证.
 
-Settings 只提供路径候选.每次使用仍须检查当前目录状态,并为创建,移动,删除,复制,链接和其他副作用取得当轮授权.
+Settings 只决定路径.明确的个人新建请求已授权同轮创建唯一实体并接入该名称,按[个人创建流程](junction-safety.md#personal-creation)检查冲突后执行,无需再次询问.仅建源码时不接入.其他写入,迁移,删除或配置变更仍须有对应授权.

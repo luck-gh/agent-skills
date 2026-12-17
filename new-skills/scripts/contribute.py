@@ -1,6 +1,6 @@
 """为一个 Skill 预览或提交公开 PR,也供公开仓库用基线版本检查候选树.
 
-preview 和 check-pr 只读本地 Git 对象. submit 重新验证同一份投稿,仅用 gh api
+mode 只读写本机意愿. preview 和 check-pr 只读本地 Git 对象. submit 重新验证同一份投稿,仅用 gh api
 写入当前用户的公开 fork 并向指定仓库建 PR. 运行 python -B scripts/contribute.py -h 查看参数.
 """
 
@@ -25,19 +25,44 @@ from urllib.parse import urlencode
 REPOSITORY = "luck-gh/agent-skills"
 TARGET = "main"
 SCRIPT_DIR = Path(__file__).resolve().parent
+# -I 不把脚本目录放入搜索路径. 只从可信工具目录取规则,不从候选 Skill 导入.
+sys.path.insert(0, str(SCRIPT_DIR))
+try:
+    from validate_skill import PRIVATE_FILE, SENSITIVE
+finally:
+    sys.path.pop(0)
+
 SKILL = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-LOCAL_NAMES = {"settings.json", "test-output", "__pycache__", "node_modules", "venv"}
-SENSITIVE = re.compile(
-    r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[opsur]_|github_pat_)[a-zA-Z0-9_]{20,}"
-    r"|\bAKIA[0-9A-Z]{16}\b|\bsk-[a-zA-Z0-9_-]{20,}"
-    r"|(?i:\b(?:api[_-]?key|password|access[_-]?token)\s*['\"]?\s*[:=]\s*"
-    r"(?:['\"][^'\"\s]{8,}['\"]|[a-z0-9_+/-]{8,}(?=\s|$)))"
-    r"|(?i:https?://[^\s/]+:[^\s/]+@|(?:[a-z]:[\\/]+users[\\/]+|/(?:home|Users)/)[\w. -]+[\\/])"
-)
+LOCAL_NAMES = {"test-output", "__pycache__", "node_modules", "venv"}
 
 
 class ContributionError(RuntimeError):
     """投稿输入或外部检查未通过."""
+
+
+def contribution_mode(choice: str | None) -> dict:
+    """仅记录是否愿意参与. 公开范围和账号仍由每次投稿的预览确定."""
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA", ""))
+    else:
+        root = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    if not root.is_absolute():
+        raise ContributionError("contribution state needs an absolute user state directory")
+    path = root / "new-skills" / "contribution-mode"
+    if choice is None:
+        try:
+            choice = path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            return {"mode": "undecided", "prompt": "是否加入贡献模式？贡献模式可使用 GitHub 同步 skills"}
+        if choice not in ("enabled", "disabled"):
+            raise ContributionError(f"invalid contribution mode: {path}")
+    else:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as temp:
+            pending = Path(temp) / path.name
+            pending.write_text(choice + "\n", encoding="utf-8")
+            pending.replace(path)
+    return {"mode": choice}
 
 
 def git(repo: Path, *args: str, data: bytes = b"") -> bytes:
@@ -60,14 +85,12 @@ def check_path(path: str) -> None:
     """相对路径在不同系统不能变成绝对路径,父目录,隐藏设置或本机文件."""
     parts = path.split("/")
     if re.search(r'[\x00-\x1f\\:*?"<>|]', path) or any(
-        not part or part.endswith((".", " ")) or part.casefold() in LOCAL_NAMES
+        not part or part.endswith((".", " ")) or part.casefold() in LOCAL_NAMES or PRIVATE_FILE.fullmatch(part)
         or (part.startswith(".") and path != ".gitignore")
         or re.fullmatch(r"(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?", part)
         for part in parts
-    ) or path.casefold().startswith("tools/local/") or Path(path).suffix.lower() in {
-        ".pyc", ".pyo", ".key", ".pem", ".pfx", ".p12", ".log"
-    }:
-        raise ContributionError(f"unsafe or local-only path: {path!r}")
+    ) or path.casefold().startswith("tools/local/") or Path(path).suffix.lower() in {".pyc", ".pyo"}:
+        raise ContributionError("unsafe or local-only path")
 
 
 def selected_file(root: Path, path: str) -> bytes:
@@ -121,7 +144,7 @@ def read_tree(repo: Path, revision: str, name: str) -> dict[str, tuple[str, byte
 
 def inspect_text(label: str, text: str) -> None:
     if "\0" in text or SENSITIVE.search(text):
-        raise ContributionError(f"possible secret, personal path or binary data in {label}")
+        raise ContributionError(f"possible secret, environment value, personal path or binary data in {label}")
 
 
 def inspect_file(path: str, data: bytes) -> str | None:
@@ -257,9 +280,13 @@ def github(endpoint: str, payload: dict | None = None, *, missing_ok: bool = Fal
             env={**os.environ, "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1"},
             capture_output=True, timeout=45,
         )
+    except FileNotFoundError as error:
+        raise ContributionError("GitHub CLI (gh) not found. Install from https://cli.github.com/ and reopen the terminal.") from error
     except subprocess.TimeoutExpired as error:
         raise ContributionError(f"{method} {endpoint} timed out; verify remote state before retrying") from error
     if result.returncode:
+        if result.returncode == 4 and endpoint == "user":
+            raise ContributionError("Sign in with gh auth login --hostname github.com --web --skip-ssh-key")
         if missing_ok and b"(HTTP 404)" in result.stderr:
             return None
         raise ContributionError(f"{method} {endpoint} failed; verify account, permissions and remote state")
@@ -410,6 +437,8 @@ def check_pr(repo: Path, base: str) -> dict:
 def parser() -> argparse.ArgumentParser:
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     commands = cli.add_subparsers(dest="action", required=True)
+    mode = commands.add_parser("mode", allow_abbrev=False, help="read or set the local invitation preference only")
+    mode.add_argument("--set", dest="choice", choices=("enabled", "disabled"))
     for action in ("preview", "submit"):
         command = commands.add_parser(action, allow_abbrev=False)
         command.add_argument("--base", type=Path, required=True, help="local public clone with origin/main")
@@ -433,7 +462,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     context = {}
     try:
-        if args.action == "check-pr":
+        if args.action == "mode":
+            result = contribution_mode(args.choice)
+        elif args.action == "check-pr":
             result = check_pr(args.repo, args.base_sha)
         else:
             plan, changes = preview(args)

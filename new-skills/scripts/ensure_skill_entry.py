@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""管理 skill 的可选 discovery entry.
+"""检查或接入单个 Skill 的 discovery entry.
 
-存在理由: `new-skills` 需要确定性管理可选 discovery entry.
+存在理由: 区分缺失,精确匹配和冲突,避免覆盖已有入口.
 应用场景: 检查一个明确 entry,或在当前调用授权后创建 Junction/symlink.
 用法: python -X utf8 -B scripts/ensure_skill_entry.py <inspect|ensure> --physical-dir <dir> --entry-dir <dir> [--validator <file>] [--authorized]
 """
@@ -60,18 +60,11 @@ def _physical_directory(raw: str | Path) -> Path:
     path = _absolute(raw)
     try:
         info = os.lstat(path)
-    except OSError:
+    except FileNotFoundError:
         raise CheckError(f"physical dir does not exist: {path}") from None
     if _is_link(info) or not stat.S_ISDIR(info.st_mode):
         raise CheckError(f"physical dir must be a physical directory: {path}")
     return path
-
-
-def _is_link_entry(path: Path) -> bool:
-    try:
-        return _is_link(os.lstat(path))
-    except OSError:
-        return False
 
 
 def run_validator(skill_dir: Path, validator: Path) -> None:
@@ -89,9 +82,11 @@ def run_validator(skill_dir: Path, validator: Path) -> None:
 
 
 def probe_entry(physical: Path, entry: Path) -> EntryProbe:
-    if not os.path.lexists(entry):
+    try:
+        info = os.lstat(entry)
+    except FileNotFoundError:
         return EntryProbe("absent", "entry does not exist")
-    if not _is_link_entry(entry):
+    if not _is_link(info):
         return EntryProbe("non-link", "entry exists but is not a symlink or Junction")
     try:
         target = entry.resolve(strict=True)
@@ -106,7 +101,7 @@ def probe_entry(physical: Path, entry: Path) -> EntryProbe:
 def inspect(physical: Path, entry: Path) -> str:
     probe = probe_entry(physical, entry)
     if probe.kind == "absent":
-        return "entry is absent and may be created after explicit authorization"
+        return "entry is absent. Use ensure --authorized if creation is in scope"
     if probe.kind in {"exact-junction", "exact-symlink"}:
         return f"entry is an {probe.kind}; no change made"
     raise CheckError(f"entry conflict ({probe.kind}): {probe.detail}")

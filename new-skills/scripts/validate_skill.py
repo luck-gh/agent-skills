@@ -18,9 +18,6 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote
 
-import yaml
-
-
 SCHEMA_VERSION = 1
 MAX_TEXT_BYTES = 1_048_576
 REPARSE_POINT = 0x0400
@@ -31,6 +28,26 @@ FENCE_OPEN = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 RESOURCE_DIRECTORIES = ("agents", "references", "scripts", "src", "assets")
 DEV_SEGMENT = "_dev"
 PARENT_SEGMENT = ".."
+# 与投稿共用. 只检查候选文本,不枚举环境或读取密钥库.
+PRIVATE_FILE = re.compile(
+    r"(?i)(?:\.env(?:\..*)?|.*\.env|settings\.json(?:[.~].*)?|"
+    r"(?:settings|config)\.local(?:\..*)?|.*\.(?:key|pem|pfx|p12|log))\Z"
+)
+SENSITIVE = re.compile(
+    r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[opsur]_|github_pat_)[a-zA-Z0-9_]{20,}"
+    r"|\bAKIA[0-9A-Z]{16}\b|\bsk-[a-zA-Z0-9_-]{20,}"
+    r"|(?i:https?://[^\s/]+:[^\s/]+@)"
+    r"|(?i:\b(?:(?:[\w-]+[_-])?(?:api[_-]?key|password|access[_-]?token|secret[_-]?key)|[\w-]+[_-](?:token|secret)"
+    r"|(?<=['\"])(?:token|secret))['\"]?\s*[:=]\s*"
+    r"(?:['\"](?![<$%{])[^'\"\r\n]{4,}['\"]|[a-z0-9_+/-]{8,}(?=\s|$)))"
+    # 允许占位符和变量引用,拦截写死在命令或脚本中的本机环境值.
+    r"|(?i:(?:(?:\$env:\w+|\b(?:export|set)\s+['\"]?\w+)\s*=\s*['\"]?|\bsetx\s+\w+\s+['\"]?"
+    r"|\bos\.environ\[['\"]\w+['\"]\]\s*=\s*['\"])(?!(?:nul|true|false)\b)[\w.-]{3,})"
+    # 保留相对路径,示例目录与常用系统目录. 同时识别 JSON 中转义的分隔符.
+    r"|(?i:(?<![\w/])/(?:home|users|volumes|mnt|media|srv|root)/[\w.-]+"
+    r"|(?<![a-z0-9])[a-z]:[\\/]+(?!(?:example|windows|program files(?: \(x86\))?)[\\/])"
+    r"[\w. -]+[\\/]+[\w.-]|(?<![\w\\\[-])\\{2,}[\w.-]*\w\\+[\w.$-]+)"
+)
 
 
 class ValidationInputError(RuntimeError):
@@ -155,6 +172,8 @@ def _load_yaml(
     relative: str,
     issues: list[dict[str, str]],
 ) -> object | None:
+    import yaml
+
     try:
         return yaml.safe_load(_read_text(path))
     except (ValueError, yaml.YAMLError) as error:
@@ -163,6 +182,8 @@ def _load_yaml(
 
 
 def _frontmatter(skill_dir: Path, issues: list[dict[str, str]]) -> str | None:
+    import yaml
+
     skill = skill_dir.name
     path = skill_dir / "SKILL.md"
     try:
@@ -448,6 +469,22 @@ def _normalized_json(path: Path) -> tuple[dict[str, object] | None, str | None]:
     return value, None
 
 
+def _private_example(value: object) -> bool:
+    """配置样例可以嵌套. 拦住环境值和短绝对路径,不与真实设置逐值比对."""
+    if isinstance(value, list):
+        return any(_private_example(item) for item in value)
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if key.casefold() in {"env", "environment", "environment_variables"} and isinstance(item, dict):
+                if any(v and not re.fullmatch(r"<[^>]+>|\$\{[\w]+\}|%[\w]+%", str(v)) for v in item.values()):
+                    return True
+            if _private_example(item):
+                return True
+    if isinstance(value, str):
+        return bool(SENSITIVE.search(value) or re.match(r"(?i)^(?:[a-z]:[\\/]|/)(?!(?:example(?:[\\/]|$)|<))", value))
+    return False
+
+
 def _check_settings(skill_dir: Path, issues: list[dict[str, str]]) -> None:
     skill = skill_dir.name
     example_path = skill_dir / "settings.example.json"
@@ -471,6 +508,9 @@ def _check_settings(skill_dir: Path, issues: list[dict[str, str]]) -> None:
         example, error = _normalized_json(example_path)
         if error:
             _issue(issues, skill, "settings.example.json", "invalid-settings-json", error)
+        if _private_example(example):
+            _issue(issues, skill, "settings.example.json", "private-example-value",
+                   "use placeholders for local paths and environment values")
 
     try:
         ignore_lines = [
@@ -480,7 +520,8 @@ def _check_settings(skill_dir: Path, issues: list[dict[str, str]]) -> None:
         ]
     except ValueError:
         ignore_lines = []
-    if "/settings.json" not in ignore_lines:
+    local_rules = [line for line in ignore_lines if line in {"/settings.json", "!settings.json", "!/settings.json"}]
+    if not local_rules or local_rules[-1] != "/settings.json":
         _issue(
             issues,
             skill,
@@ -510,8 +551,38 @@ def _check_settings(skill_dir: Path, issues: list[dict[str, str]]) -> None:
                 skill,
                 "settings.json",
                 "unknown-settings-field",
-                f"unknown fields: {', '.join(sorted(unknown))}",
+                "settings contains fields not declared by the example",
             )
+
+
+def _check_privacy(skill_dir: Path, files: dict[str, list[Path]], issues: list[dict[str, str]]) -> None:
+    """先查即将解析的公开内容,错误中不带原文. 本机设置只做单独的结构检查."""
+    paths = [path for group in files.values() for path in group]
+    paths.extend(skill_dir.iterdir())
+    for path in paths:
+        if path == skill_dir / "settings.json":
+            continue
+        relative = path.relative_to(skill_dir).as_posix()
+        if PRIVATE_FILE.fullmatch(path.name):
+            _issue(issues, skill_dir.name, relative, "local-only-file",
+                   "keep local files outside the package or use ignored settings.json")
+            continue
+        if path.suffix.lower() not in {
+            ".md", ".json", ".yaml", ".yml", ".toml", ".txt", ".ini", ".py", ".ps1", ".sh",
+            ".bat", ".cmd", ".js", ".ts", ".html", ".xml", ".svg", ".css",
+        }:
+            continue
+        info = path.lstat()
+        if _is_link(info) or not stat.S_ISREG(info.st_mode):
+            continue
+        try:
+            text = _read_text(path)
+        except ValueError as error:
+            _issue(issues, skill_dir.name, relative, "invalid-public-text", str(error))
+            continue
+        if SENSITIVE.search(text):
+            _issue(issues, skill_dir.name, relative, "private-content",
+                   "possible credential, environment value or local path in distributable content")
 
 
 def _hidden_path(source: str) -> str | None:
@@ -618,6 +689,9 @@ def validate_skill(skill_dir: Path) -> list[dict[str, str]]:
         folder_name: _physical_files(skill_dir, folder_name, issues)
         for folder_name in RESOURCE_DIRECTORIES
     }
+    _check_privacy(skill_dir, files, issues)
+    if issues:
+        return sorted(issues, key=lambda item: (item["path"], item["code"]))
     skill_text = _frontmatter(skill_dir, issues)
     _check_resources(skill_dir, skill_text, files, issues)
     _check_agents(skill_dir, files["agents"], issues)

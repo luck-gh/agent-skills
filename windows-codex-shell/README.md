@@ -1,6 +1,6 @@
 # windows-codex-shell
 
-针对 Windows Codex 已经出现的 shell,helper,外部工具启动,sandbox 或 Git ownership 异常,按当前证据分类并确定最小下一步.也可对用户明确指定的 Junction/reparse point 和复杂目录操作做只读风险核对.
+在 Windows Codex 中安排需要用户亲输 SSH 或 sudo 密码的终端交互,排查 shell,helper,外部工具启动,sandbox 或 Git ownership 异常,也可对用户明确指定的 Junction/reparse point 和复杂目录操作做只读风险核对.
 
 适合实际故障诊断与结果不确定的状态核实.普通读文件,搜索或 Git 查询无需启动本流程;它不是预防性系统优化器,也不管理 Codex 的白名单,helper 或审批配置.
 
@@ -11,6 +11,12 @@
 Windows Codex 用户级入口位于 `%USERPROFILE%\.agents\skills\windows-codex-shell`.可以安装完整实体目录,或用精确目录链接指向唯一实体,不要覆盖未知目标或重复复制.参见 [Codex 发现说明](https://developers.openai.com/codex/skills#where-codex-loads-local-skills).输入 `$windows-codex-shell` 调用;列表未刷新时重启 Agent.其他平台的普通 shell 故障不属于该 Skill 的 Windows 诊断范围.
 
 ## 最小示例
+
+```text
+使用 $windows-codex-shell,按已确认的清单依次核对两台主机的服务状态.需要密码时我在 PowerShell 中亲自输入.
+```
+
+按[人工密码交互](references/interactive-terminal.md)在一个可见窗口逐台显示青色标签.请只在 SSH 或 sudo 原生提示中输入密码,不要把密码发到聊天中.断连时按目标复查,只重试确认未完成且获准重试的目标.普通免密连接无需这一流程.
 
 ```text
 使用 $windows-codex-shell,诊断刚才工具返回的 helper_unknown_error.只使用当前故障时段和本次目录范围的证据,区分 runner、目标命令与 setup 失败.先只读核对,不要提权、修改 ACL、配置或重放写操作.
@@ -26,7 +32,7 @@ Windows Codex 用户级入口位于 `%USERPROFILE%\.agents\skills\windows-codex-
 
 ## 输入,依赖与结果
 
-提供症状,失败工具/命令,工作目录,目标,时间范围,期望结果和本次授权层级.先做一次作用域内只读 preflight,分别判断工具能力,宿主政策,可用性和用户授权;范围变化后重新核对.
+人工交互时提供目标角色,主机名,账户,操作和顺序.故障诊断时提供症状,失败工具/命令,工作目录,目标,时间范围,期望结果和本次授权层级.诊断前先做一次作用域内只读 preflight,分别判断工具能力,宿主政策,可用性和用户授权,范围变化后重新核对.
 
 输出包含分类,操作类型,目标范围,证据,缺失项,授权与下一动作.只有明确发生在 sandbox setup refresh 时才读取对应 setup 证据,不能从通用 helper 错误推断 ACL 根因.流程见[通用诊断](references/windows-diagnostics.md),[setup 分支](references/windows-sandbox-setup.md)和[特殊文件](references/special-files.md).
 

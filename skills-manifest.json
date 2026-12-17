@@ -1,19 +1,19 @@
 {
-  "content_sha256": "c7a20660be6d1ca85c1e8b8a19405d641e2365b5d7d084dbe9839f8cc3f062e0",
-  "generated_at": "2026-12-14T08:57:51Z",
+  "content_sha256": "8a73f44079f13e319e0d9d174a04bbd2fc9b79dfec6b002d0e1caa5a243b7717",
+  "generated_at": "2026-12-17T10:24:50Z",
   "repository": "luck-gh/agent-skills",
   "schema_version": 1,
   "skills": {
     "bootstrap-project-context": {
-      "content_sha256": "94a9664a6b55c070787fd7edce7ae3b13c8f566bd62a4aaaf5c7cb41706db07e",
+      "content_sha256": "9c3b767cebfbf1458f184d7cf9a3d94cf077e9396be0420f186b748549659d49",
       "files": [
         {
           "path": "README.md",
-          "sha256": "b5e7c5f42611a1d4f5f9fdf0824aaef230a3447d66ce7e92373400bf853c8049"
+          "sha256": "b2ac7d4069f080d62fca0534869d1b756057aa6b78a0ce28eb652493fcece6b4"
         },
         {
           "path": "SKILL.md",
-          "sha256": "62b99682ee754587200ba3858328a8cfae548dd1278428f825b9e1b5e2de1451"
+          "sha256": "e285c08c6dca4bf7c17d271b8a655cfa3fbbe172b77026e0754ea6f90cf17dc4"
         },
         {
           "path": "agents/openai.yaml",
@@ -21,7 +21,7 @@
         },
         {
           "path": "references/baseline-initialization.md",
-          "sha256": "65bef28d4ff21bf1fc2e9c48316b86011e29b4b3664464f807c9b5fb63614b7c"
+          "sha256": "e506782adb97d1d9ac78bc4e355a9dba442135effd31659c9e1edc633c5a2588"
         },
         {
           "path": "references/blank-project.md",
@@ -41,7 +41,7 @@
         },
         {
           "path": "references/explicit-calibration.md",
-          "sha256": "728492d9afaa440362cd8f7373a339e64b018c23a53c5261214a347950a304e2"
+          "sha256": "b2ee80be755d3420d2ea36d0bbf34f5367e0bb8d36d41980bb2232529310c9ce"
         },
         {
           "path": "references/goal-document.md",
@@ -77,7 +77,7 @@
         },
         {
           "path": "references/project-document-contract.md",
-          "sha256": "fe625741613241e344e4149a0bc2ab4387e4cc51fa386faf6583cdc1b334b914"
+          "sha256": "2c58937005b8df7aeb0d1235cafbfa11036662608d6c0bca99792e65876220e7"
         },
         {
           "path": "references/project-takeover.md",
@@ -999,7 +999,7 @@
       "path": "markdown-note-format"
     },
     "new-skills": {
-      "content_sha256": "88f614595f9ad1a1d35984c97306041942c30b9bbf76245f98bbca40ae2d15cb",
+      "content_sha256": "b27d5a027f712e8faf7c9b3ae1f851ffec9a47908870a7d34397220e90952f83",
       "files": [
         {
           "path": ".gitignore",
@@ -1011,11 +1011,11 @@
         },
         {
           "path": "README.md",
-          "sha256": "5be6382f1755ee29bdf16e9e58dd8b3ab2b4a246667b50ffae59e5aabe35b2cd"
+          "sha256": "fa5f3a42da3833c68b4d55676e7d9fa29d91ac12ed72e1e81d9d2a0ffc77dd9d"
         },
         {
           "path": "SKILL.md",
-          "sha256": "182da5c9ce4a4c7b5b109bcbddd5c14553dfe2e1a4f469f6bcc15841c8c8bb39"
+          "sha256": "e559d01dc98a74b40f8180745cf92596a8671a25195662e7006638c78d57fbf7"
         },
         {
           "path": "agents/openai.yaml",
@@ -1023,15 +1023,15 @@
         },
         {
           "path": "references/contributing.md",
-          "sha256": "8af9480996f243f998289655ae87e2c22c5197a349e293e41eb2230528211f3c"
+          "sha256": "edb863dee510e933a1d1f4619438966dbc36d9168b3e04456cabcc66708675a9"
         },
         {
           "path": "references/junction-safety.md",
-          "sha256": "6dffb1f9e98403ce6cab47cc28534e0644621759ee977044147f9ec600d8f719"
+          "sha256": "82a905d37ee3baaa74882de684105b9758d530c8379f4887a5c288e22cdbcffd"
         },
         {
           "path": "references/local-settings.md",
-          "sha256": "344eaadca489aab35213cb248d30ab755cedd2a3900e07a60a99f0e7e2ccd362"
+          "sha256": "fb95b0f102e053fe2e956fd19f57ec6c846eb6cd0d2d1aa0a0c6a3eeb1958534"
         },
         {
           "path": "references/repository-updates.md",
@@ -1043,7 +1043,7 @@
         },
         {
           "path": "references/validation-contract.md",
-          "sha256": "99c7d4e11e1ea73165e527115d3ceac0fb9ee7a2fc7c0d58282e439c6de85481"
+          "sha256": "676f9dddcf8e876c0c906cc64bfec264b66e2bd37063c3fbb9cb5b7827371152"
         },
         {
           "path": "scripts/check_content_style.py",
@@ -1051,11 +1051,11 @@
         },
         {
           "path": "scripts/contribute.py",
-          "sha256": "cbb30b80f9a4c482c56f866becf95bec112d4a0fa973a9c2bdff3d4d1c49e9df"
+          "sha256": "73051c490d6590c8a419f10e681d39749fc085bef4e1235c173b6dc424c2a70b"
         },
         {
           "path": "scripts/ensure_skill_entry.py",
-          "sha256": "715044753b4e63333c343f559d57e7430c5cf68926f8a25c372545abe1acc05b"
+          "sha256": "bb6dc9f6a68a0888feb4b219f384a781fea24969cf4fec438276b25adf9a9aa9"
         },
         {
           "path": "scripts/manage_updates.py",
@@ -1063,7 +1063,7 @@
         },
         {
           "path": "scripts/validate_skill.py",
-          "sha256": "57843250381e65461950f5680669332f3f120a622cca9e99413293be64fa5a16"
+          "sha256": "123286a11bc93454dc84964f1d9f5faee188c47b3fa140d0f6225a3e9e90b62d"
         },
         {
           "path": "settings.example.json",
@@ -1071,11 +1071,11 @@
         },
         {
           "path": "tests/project-scope-cases.md",
-          "sha256": "5ec68ad3edacb5d8aa2f6d528922861e6308c1eaf4a1cbb7be253a077b2909ea"
+          "sha256": "8aab01cb3d31aac8527ba473702992387edd9ecdeb793a7d228ef40f90ced5bd"
         },
         {
           "path": "tests/test_contribute.py",
-          "sha256": "5da26d93e7e67810d7452cd074f496ceedeb47767d27fb45ed4017985d6f4167"
+          "sha256": "01bf512c1bb0ee8354084d543c057613e3a9a5a7d71e2f2b95a42fff3e8128de"
         },
         {
           "path": "tests/test_manage_updates.py",
@@ -1083,7 +1083,7 @@
         },
         {
           "path": "tests/test_skill_tools.py",
-          "sha256": "281d36de5ec036323dfd2445a116e364051152042659f50b6310fd3760c51e55"
+          "sha256": "76216306022c87f435084cce7dff9b3040f30528532f4b776e4fae738a18ce19"
         }
       ],
       "path": "new-skills"
@@ -1287,19 +1287,23 @@
       "path": "personal-ui-style"
     },
     "windows-codex-shell": {
-      "content_sha256": "95500c8139575dcb13166b358e2b20c04ba242b53ee263255d614b5eb2eb1b29",
+      "content_sha256": "78ff67a39319542928958d7ebce53208c1b9856e9c5433bbad556e0993cdf981",
       "files": [
         {
           "path": "README.md",
-          "sha256": "90af0d2432996dc8727f67bb29bb2f092277f61db84965ee380fb76c882d99b7"
+          "sha256": "b858426ed5f03b60dd31a8637db8af23ad8838c16a276e1df31d8d9c544f4eed"
         },
         {
           "path": "SKILL.md",
-          "sha256": "d3c49af90cd1a5f2c5d104e0028a8bc6192d9768c28b55d38f55cdc79801ec01"
+          "sha256": "1a582a094437f0449b6b652c594373eae1ea5d625c95f997c1f6097db56d6bf0"
         },
         {
           "path": "agents/openai.yaml",
-          "sha256": "8fc52a987bd16ccc77d5fed2ca6e3c9005f12ad6a8ae58f18596c6ae5653b3e5"
+          "sha256": "4db37f71de4e1bae98ba66bf9934adfb787e771d8e2056b5d5dd95d88995b7fb"
+        },
+        {
+          "path": "references/interactive-terminal.md",
+          "sha256": "8033a4dfea43508fadd01bbb28c6bf68943fdc04e1f28839df0cf3938b003f09"
         },
         {
           "path": "references/special-files.md",
@@ -1379,5 +1383,5 @@
       "path": "windows-software-install"
     }
   },
-  "snapshot_id": "20261214T085751Z-c7a20660be6d1ca8"
+  "snapshot_id": "20261217T102450Z-8a73f44079f13e31"
 }

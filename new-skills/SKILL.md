@@ -1,6 +1,6 @@
 ---
 name: new-skills
-description: 创建,安装,修改和验收 Skill,管理发现目录,迁移,分发与升级.也用于预览或授权投稿已有 Skill 的改进和自建 Skill,向公共仓库提 PR.不用于仅阅读或调用现有 Skill,普通项目初始化或无关 PR.
+description: 创建,安装,修改和验收 Skill,管理发现目录,迁移,分发与升级.也用于加入或退出贡献模式,预览或授权投稿已有 Skill 的改进和自建 Skill,向公共仓库提 PR.不用于仅阅读或调用现有 Skill,普通项目初始化或无关 PR.
 ---
 
 # Skill lifecycle
@@ -12,11 +12,17 @@ description: 创建,安装,修改和验收 Skill,管理发现目录,迁移,分�
 1. 从用户输入,现有目标和仓库规则确定目标平台契约.只采用契约明确声明的 initializer,入口格式,metadata adapter,validator 和 discovery 机制.
 2. 先区分规划,只读审查与实施.规划,预览或只读任务不写 settings,不运行 initializer,不 fetch,不写更新状态,也不创建 discovery entry.用户提供路径可用于当轮任务,不等于要求保存默认配置.
 3. 用具体用例确认触发,输入,成果,文件所有权与验收范围.改进已有 Skill 时先定位真实使用问题或明确的新需求,固定当前工作区基线和成功标准,不按评分或篇幅寻找修改理由.检查现有能力,调用方和职责重叠后再决定保留或修改;合并或删除整个 Skill,改名或显著改变职责需要用户确认,不为减少入口而强行重构.
-4. 新名称使用小写 hyphen-case.先根据显式路径,已有 Skill 实体及用户指定的归属确定项目级或系统级.显式 physical dir 或 physical parent 始终优先;项目级按下节确定路径,不读取全局路径设置.修订已有 Skill 先确认维护者授权及其指定的源码位置,在该处原位编辑.使用分发包或持有可写副本不授予上游维护权.只有系统级任务缺少必需路径,或用户明确要求配置系统级默认值时,读取 [skill-local settings](references/local-settings.md);不为已确定的目标强制补建设置.归属或项目根确实不明时只询问缺失信息,不猜测或搬迁.
-5. 系统级安装需按 [安装与自动检查接入](references/update-installation.md) 建立安装基线和宿主触发入口.收到宿主自动检查结果,用户明确查询更新/升级,或要求暂缓/恢复升级询问时,读取 [仓库更新契约](references/repository-updates.md).已接入安装在使用时按 24 小时成功缓存自动检查,发现更新先询问;用户说近期不更新则只检查并报告.源码维护,项目级创建/修改和设计参考研究不触发安装更新,显式只读,禁止联网或禁止写状态时跳过.
-6. 用户提出分享 Skill 改进,投稿自建 Skill,预览或提交至公共仓库,或本轮命中明确的投稿授权时,按[投稿流程](references/contributing.md)处理.区分本地修改与公开投稿.用户自行决定每个新增 Skill 是否公开.安装,升级,本地提交或测试通过均不授权上传.不扫描其他 Skill,不在更新检查中投稿.
+4. 新名称使用小写 hyphen-case.先根据显式路径,已有 Skill 实体及用户指定的归属确定作用域.项目级按 Project scope 执行,不读取全局路径设置.新建个人 Skill 在初始化前进入 Discovery entry,不改造宿主自带 Skill.修订已有 Skill 先确认维护者授权及其指定的源码位置,在该处原位编辑.使用分发包或持有可写副本不授予上游维护权.其他系统级任务缺少必需路径或用户明确要求配置默认值时,读取 [skill-local settings](references/local-settings.md).用户显式路径优先,归属或项目根确实不明时只询问缺失信息,不猜测或搬迁.
+5. 系统级分发包安装需按 [安装与自动检查接入](references/update-installation.md) 建立安装基线和宿主触发入口.收到宿主自动检查结果,用户明确查询更新/升级,或要求暂缓/恢复升级询问时,读取 [仓库更新契约](references/repository-updates.md).已接入安装在使用时按 24 小时成功缓存自动检查,发现更新先询问;用户说近期不更新则只检查并报告.个人新建,源码维护,项目级创建/修改和设计参考研究不触发安装更新,显式只读,禁止联网或禁止写状态时跳过.
+6. 加入或退出贡献模式,分享 Skill 改进,投稿自建 Skill,预览或提交至公共仓库时,按[投稿流程](references/contributing.md)处理.同意加入后才引导安装和登录 GitHub CLI.只对用户选定的 Skill 做投稿审查,通过且已获公开授权才自动提 PR.安装,升级和离线预览不需要 GitHub CLI,不触发投稿.
 
-Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或其他副作用授权.
+本工具的 settings 只决定路径,操作权限来自当轮任务.显式限制和宿主审批仍须遵守.
+
+## 本机配置与隐私
+
+- 创建或修改个人和项目级 Skill 时,先分清哪些值随用户或机器变化.包内资源用相对路径.需要持久化的真实路径,内部地址和非敏感环境参数放在目标 Skill 自己的 `settings.json`,同级 `.gitignore` 精确忽略 `/settings.json`.只分发 `settings.example.json` 中的占位符和可公开示例.无配置需求时不建文件.不要把这些值写入生命周期工具的全局设置.
+- 脚本运行时按需读取指定字段.口令,密钥和令牌从系统凭据库或约定的运行环境取得,配置只留引用.公开说明只写通用变量名,填写方法和缺失时的行为.不枚举环境,不输出真实值,不把一次输入自动保存为默认值.
+- 创建验收和投稿前都按[隐私检查](references/validation-contract.md#privacy)复核实际分发内容.未排除隐私风险时保留本地成果,不邀请投稿,不上传.加入贡献模式也执行相同检查.
 
 ## Project scope
 
@@ -25,7 +31,17 @@ Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或
 - 命名,frontmatter,README,渐进加载,资源闭包,内容风格和验证沿用本 Skill 的共同标准,项目级不降低门槛.项目资料可作为用户明确提供或项目契约声明的输入,注明读取范围与缺失时的处理;项目事实保留在项目真源,不复制进 Skill,不通过硬编码绝对路径,父目录导入或隐含读取制造跨目录运行时依赖.可复用方法和自有脚本/资源仍闭包在 Skill 内.
 - 先在项目中调试并报告验证与未验证项.只有用户确认项目及 Skill 调试成功,并另行明确授权提升到系统级后,才进入迁移/安装流程,核对目标,冲突及唯一物理真源.测试通过或用户仅确认调试成功均不构成提升授权;不预建系统目录,链接或第二份副本.
 
+## Discovery entry
+
+- **仅建源码或禁止安装** 时只确定实体路径并验收源码,跳过发现入口.项目级创建,编辑和调试始终按 Project scope 执行.
+- **新建本机个人 Skill** 时,创建请求已授权同轮接入该 Skill 的同名入口,无需用户再说“安装”或另行确认.按[本机设置](references/local-settings.md)直接沿用 `new-skills` 实体目录内 `settings.json` 的有效路径.按[个人创建与入口验收](references/junction-safety.md#personal-creation)先查两处冲突,只在 `physical_root/<name>` 创建唯一实体.实体验收通过后按下方规则接入,再从 `usage_root/<name>` 核实目标并回读内容.不运行分发安装器,不改宿主全局配置,不自动发布.
+- **系统级安装发现,已安装 Skill 改名或升级改变名称/实体路径** 时按[入口交接](references/junction-safety.md)执行.升级或改名授权包含对应入口维护,不逐项重复询问.改名先验证新入口再清理准确旧链接.只检查,只改源码或其他显式限制优先.
+
+接入时两根实际相同则直接使用实体.异根用 `ensure_skill_entry.py inspect` 检查,读结果区分缺失与精确匹配,两者退出码均为 0.精确匹配直接复用,只有缺失且在授权内才执行 `ensure --authorized`.冲突停止,不覆盖.
+
 ## Modify the Skill
+
+创建或维护个人及项目 Skill 时,判断使用反馈能否改变下次决策.适用时在目标 Skill 的相关步骤写清何时主动复查,经验归属,可改范围和验证方法,让它独立可用.固定转换等没有这类判断的任务不套模板.设计复查步骤或处理实际反馈时,按[基于证据的修订](references/validation-contract.md#evidence-led-revision)执行.
 
 1. Create 时只在目标平台要求时运行其 initializer.Update 和 repair 直接编辑.Migrate 或 move 保持单一 physical source of truth,先明确目标,冲突,授权和可恢复路径.改名已安装 Skill 时,先读取 [发现入口交接](references/junction-safety.md),核对旧实体,旧入口和本机配置;实施包含新名称接入与旧入口收口,不能只改仓库目录或版本说明.用户明确仅改源码或禁止安装维护时保留该限制,把未完成接入单列报告.
 2. 遵循目标平台的入口与 frontmatter 规则.`description` 保留核心能力,高辨识触发意图与防止近邻误触的必要排除,不穷举同义词或实现细节;首次命中所需信息不得只放正文或 references.每次修改 Skill 后,若 description 发生变化,必须整体重新梳理表达,不能只在原描述末尾追加信息.它可能进入模型的可用 Skill 清单并占用上下文,应在保持触发准确性和必要边界的前提下尽量精炼,不设置机械字数目标.
@@ -47,19 +63,15 @@ Settings 值只提供路径候选,不构成创建,移动,删除,复制,链接或
 | Public entry | Implementation | Reason and use |
 | --- | --- | --- |
 | [scripts/check_content_style.py](scripts/check_content_style.py) | 同一文件 | 检查明确传入的 Skill 中文正文标点. |
-| [scripts/contribute.py](scripts/contribute.py) | 同一文件 | 离线预览单个 Skill 的候选改动,授权后通过个人 fork 提 PR,或只读检查 PR 合并结果. |
+| [scripts/contribute.py](scripts/contribute.py) | 同一文件 | 记录本机贡献意愿,离线预览单个 Skill 的候选改动,授权后通过个人 fork 提 PR,或只读检查 PR 合并结果. |
 | [scripts/ensure_skill_entry.py](scripts/ensure_skill_entry.py) | 同一文件 | 检查或创建目标平台声明的单一 discovery entry. |
 | [scripts/manage_updates.py](scripts/manage_updates.py) | 同一文件 | 检查 Git 真源或公共安装,授权后升级,并收尾已完成的公共改名安装记录. |
 | [scripts/validate_skill.py](scripts/validate_skill.py) | 同一文件 | 只读检查通用 Skill 分发契约,不执行领域行为. |
 
-## Optional discovery entry
-
-当前任务明确涉及系统级安装发现,已安装 Skill 改名,或升级使名称/实体路径变化时,读取 [junction-safety.md](references/junction-safety.md).项目内创建,编辑和调试按 Project scope 执行,不进入本分支.普通缺失入口先 `inspect`,授权内且 entry 缺失时 `ensure --authorized`;同一名称的有效链接不重建.改名必须按引用完成先验证新入口,再清理准确旧链接的交接.两根目录相同时直接使用实体,不创建指向自身的链接.用户已授权升级或改名现有安装时,与该安装对应的入口维护一并执行,不逐项重复索要授权;只检查,只改源码或其他显式限制优先,宿主审批仍须满足.
-
 ## Validate and report
 
-1. 修改前确定本轮验收用例.吸收使用反馈时,先按[修订与验收契约](references/validation-contract.md#evidence-led-revision)判断归属,选择修正规则或工具的位置,再判断哪些原因值得保留.验证 Skill 或修改验收流程时按该契约选择静态检查,相关测试和行为对照.规划仅交付方案与未验证项,不执行实施门禁.
+1. 修改前按[验收契约](references/validation-contract.md)确定本轮静态检查,相关测试和行为对照.涉及反馈处理时,用一个应修订的场景和一个应保持原样的场景,核对实际改动位置,授权边界和下次能否直接复用.规划仅交付方案与未验证项,不执行实施门禁.
 2. 实施完成后运行通用 validator,目标平台 validator 与内容风格检查.对官方 OpenAI Skill 使用 `$skill-creator` 的 `quick_validate.py`;领域逻辑变更运行相关既有测试并补必要回归.不无条件叠加无关测试.
-   用户自建的可独立分发 Skill 验收通过后,若未表达意愿且适合公开,可在交付时简短提示可选投稿.不因此联网或等待答复.用户限定本地,拒绝投稿,涉及项目私有内容或普通维护任务时不提示.已授权的投稿在验收通过后继续,仅报告 PR 链接或阻断原因.
+   用户自建的独立 Skill 验收通过且适合公开时,按[贡献模式](references/contributing.md#contribution-mode)读取本机意愿.未选择时只问一次原文,不阻塞交付.已加入时直接审查本次候选,已有明确公开授权就继续提 PR.限定本地,拒绝投稿,涉及私有内容或普通维护时不邀请.
 3. 完成标准:保留或明确获准调整的能力成立,触发与分支可辨识,必要安全指导未丢失,范围与授权未越界,适用验证有结果,冲突和未验证项如实列出.已安装 Skill 改名还须核对配置保留,新入口实际 target 与可读内容,旧入口及安装记录收口;任一步未完成就区分“内容已更新”和“安装未完成”,不能用 `updated` 或 `no_changes` 代替整体验收.不以文档变短或静态通过代替行为正确.
-4. 报告授权范围,文件所有权,content,metadata,settings,discovery,validator,测试,第三方依赖及未解决冲突.安装验收包含基线,实际生效的自动检查入口与新会话验证;未验证时不能宣称自动检查已启用.自动检查仅按 notification 报告新结果,缓存命中不重复询问.只有相关证据充分时才宣称完成.
+4. 报告授权范围,文件所有权,content,metadata,settings,discovery,validator,测试,第三方依赖及未解决冲突.个人新建分别报告源码和入口状态.分发包安装验收包含基线,实际生效的自动检查入口与新会话验证;未验证时不能宣称自动检查已启用.自动检查仅按 notification 报告新结果,缓存命中不重复询问.只有相关证据充分时才宣称完成.

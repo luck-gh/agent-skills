@@ -282,6 +282,58 @@ class SkillValidatorTests(unittest.TestCase):
             codes,
         )
 
+    def test_private_values_stay_in_settings_and_do_not_appear_in_errors(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="skill-privacy-") as temporary:
+            skill = write_skill(Path(temporary))
+            marker = "synthetic-customer"
+            actual = {"root": "E:" + "/workspace/" + marker, "env": {"APP_HOST": marker}}
+            sample = {"root": "<project-root>", "env": {"APP_HOST": "<host>"}}
+            (skill / ".gitignore").write_text("/settings.json\n", encoding="utf-8")
+            local = skill / "settings.json"
+            local.write_text(json.dumps(actual, indent=2) + "\n", encoding="utf-8")
+            before = local.read_bytes()
+            example = skill / "settings.example.json"
+            for field in actual:
+                example.write_text(json.dumps({**sample, field: actual[field]}, indent=2) + "\n", encoding="utf-8")
+                issues = self.validator.validate_skill(skill)
+                self.assertTrue(any(i["path"] == example.name for i in issues))
+                self.assertNotIn(marker, json.dumps(issues))
+            example.write_text(json.dumps(sample, indent=2) + "\n", encoding="utf-8")
+            self.assertEqual([], self.validator.validate_skill(skill))
+            self.assertEqual(before, local.read_bytes())
+            (skill / ".gitignore").write_text("/settings.json\n!/settings.json\n", encoding="utf-8")
+            self.assertIn("settings-not-ignored", {i["code"] for i in self.validator.validate_skill(skill)})
+
+    def test_creation_checks_examples_code_metadata_and_env_without_echoing_values(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="skill-privacy-") as temporary:
+            skill = write_skill(Path(temporary))
+            readme = skill / "README.md"
+            readme.write_text("Use $env:APP_TOKEN, " + "export APP_HOST=" + "'${HOST}' or <host>.\n"
+                              "Use assets/icon.svg. Regex " + r"\\u0000-\\u001f\\u007f", encoding="utf-8")
+            self.assertEqual([], self.validator.validate_skill(skill))
+            marker = "synthetic-private"
+            for relative, data in (
+                ("SKILL.md", "E:" + "\\Workspace\\" + marker),
+                ("README.md", "$env:APP_HOST" + " = '" + marker + "'"),
+                ("agents/openai.yaml", "/Users/" + marker + "/work"),
+                ("references/rules.md", "export CLIENT_NAME=" + marker),
+                ("scripts/check.py", "os.environ['APP_HOST']" + " = '" + marker + "'"),
+                (".env.local", marker),
+                ("settings.json.bak", marker),
+            ):
+                with self.subTest(relative=relative):
+                    path = skill / relative
+                    before = path.read_bytes() if path.exists() else None
+                    path.write_text(data, encoding="utf-8")
+                    issues = self.validator.validate_skill(skill)
+                    self.assertTrue(any(i["path"] == relative and i["code"] in
+                                        {"private-content", "local-only-file"} for i in issues), issues)
+                    self.assertNotIn(marker, json.dumps(issues))
+                    if before is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(before)
+
     def test_runtime_python_is_compiled_without_execution_or_dev_dependency(self) -> None:
         with tempfile.TemporaryDirectory(prefix="skill-validator-") as temporary:
             skill = write_skill(Path(temporary))
@@ -405,6 +457,42 @@ class NewSkillsToolTests(unittest.TestCase):
                     self.assertEqual(0, self.entry.main(["ensure", *arguments, "--authorized"]))
                 create.assert_called_once_with(physical.resolve(), entry)
             self.assertFalse(entry.exists())
+
+    def test_personal_entry_creation_and_reuse(self) -> None:
+        """隔离目录内实建一个入口,确认两种检查结果与回读内容."""
+        with tempfile.TemporaryDirectory(prefix="personal-entry-") as temporary:
+            root = Path(temporary)
+            physical = write_skill(root / "source")
+            entry = root / "usage" / physical.name
+            entry.parent.mkdir()
+            arguments = ["--physical-dir", str(physical), "--entry-dir", str(entry)]
+            with contextlib.redirect_stdout(io.StringIO()) as before:
+                self.assertEqual(0, self.entry.main(["inspect", *arguments]))
+            self.assertIn("entry is absent", before.getvalue())
+            self.assertEqual([], list(entry.parent.iterdir()))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, self.entry.main(["ensure", *arguments, "--authorized"]))
+            identity = entry.lstat()
+            self.assertTrue(entry.is_junction() if sys.platform == "win32" else entry.is_symlink())
+            self.assertEqual(physical.resolve(strict=True), entry.resolve(strict=True))
+            with contextlib.redirect_stdout(io.StringIO()) as after:
+                self.assertEqual(0, self.entry.main(["inspect", *arguments]))
+            self.assertRegex(after.getvalue(), r"exact-(junction|symlink)")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(0, self.entry.main(["ensure", *arguments, "--authorized"]))
+            self.assertEqual(identity.st_ino, entry.lstat().st_ino)
+            for relative in ("SKILL.md", "agents/openai.yaml"):
+                self.assertEqual((physical / relative).read_bytes(), (entry / relative).read_bytes())
+
+    def test_inaccessible_paths_are_not_absent(self) -> None:
+        """拒绝访问不能被报告为可新建的空位."""
+        physical = Path("source/sample-skill")
+        entry = Path("usage/sample-skill")
+        with mock.patch.object(self.entry.os, "lstat", side_effect=PermissionError("denied")):
+            with self.assertRaises(PermissionError):
+                self.entry.probe_entry(physical, entry)
+            with self.assertRaises(PermissionError):
+                self.entry._physical_directory(physical)
 
     def test_project_entry_without_promotion_authorization_cannot_be_created(self) -> None:
         """工具授权门拒绝无 --authorized 的调用,不模拟 Agent 的作用域决策."""

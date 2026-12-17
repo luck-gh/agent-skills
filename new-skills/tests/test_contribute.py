@@ -31,6 +31,43 @@ def skill_text(name, body="# Example"):
     return f"---\nname: {name}\ndescription: A worked example.\n---\n\n{body}\n"
 
 
+class ContributionModeTests(unittest.TestCase):
+    def mode(self, *args, expected=0):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(expected, contribute.main(["mode", *args]))
+        return json.loads(output.getvalue())
+
+    def test_choice_is_local_and_an_unanswered_prompt_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(
+            os, "environ", {"LOCALAPPDATA": root, "XDG_STATE_HOME": root}
+        ), mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected external command")):
+            self.assertEqual({"mode": "undecided", "prompt": "是否加入贡献模式？贡献模式可使用 GitHub 同步 skills"},
+                             self.mode())
+            self.assertEqual([], list(Path(root).iterdir()))
+            for choice in ("disabled", "enabled", "disabled"):
+                self.assertEqual({"mode": choice}, self.mode("--set", choice))
+                self.assertEqual({"mode": choice}, self.mode())
+            folder = Path(root) / "new-skills"
+            self.assertEqual(["contribution-mode"], [p.name for p in folder.iterdir()])
+            (folder / "contribution-mode").write_text("unexpected", encoding="utf-8")
+            self.assertIn("invalid contribution mode", self.mode(expected=1)["error"])
+
+    def test_relative_state_directory_cannot_write_into_a_project(self):
+        with mock.patch.object(os, "environ", {"LOCALAPPDATA": ".", "XDG_STATE_HOME": "."}):
+            self.assertIn("absolute", self.mode("--set", "enabled", expected=1)["error"])
+
+    def test_gh_setup_guidance_only_for_missing_cli_or_authentication(self):
+        with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError()):
+            with self.assertRaisesRegex(ERROR, "https://cli.github.com/"):
+                contribute.github("user")
+        for code in (4, 1):
+            response = subprocess.CompletedProcess([], code, b"", b"confidential (HTTP 403)")
+            with mock.patch.object(subprocess, "run", return_value=response), self.assertRaises(ERROR) as exc:
+                contribute.github("user")
+            self.assertEqual(code == 4, "gh auth login" in str(exc.exception))
+            self.assertNotIn("confidential", str(exc.exception))
+
+
 class ContributionTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(
@@ -145,7 +182,8 @@ class ContributionTests(unittest.TestCase):
                 self.preview(kind, *items)
 
     def test_protects_files_paths_and_metadata(self):
-        for path in (".env", ".git/config", "settings.json", "Settings.JSON", "tools/local/data",
+        for path in (".env", ".env.local", "example.env", ".git/config", "settings.json", "Settings.JSON",
+                     "settings.json.bak", "assets/config.local.json", "tools/local/data",
                      "cache/../file", "out:stream", "test-output/result", "keys.pfx", "dir\\file",
                      "/abs", "C:/secret", "file.", "CON.txt", "README.md\n", "a//b"):
             with self.subTest(path=path), self.assertRaisesRegex(ERROR, "unsafe"):
@@ -182,6 +220,39 @@ class ContributionTests(unittest.TestCase):
             with self.assertRaisesRegex(ERROR, "possible secret") as exc:
                 self.preview()
             self.assertNotIn(secret, str(exc.exception))
+
+    def test_private_assignments_and_paths_stop_before_upload_even_in_pr_text(self):
+        marker = "synthetic-private"
+        for value in ("Q:" + r"\Workspace" + "\\" + marker, json.dumps({"root": "E:" + "/Shared/" + marker}),
+                      "\\\\" + "server\\share\\" + marker, "export APP_HOST=" + marker,
+                      "$env:DEVICE_ID = " + marker, "setx DEVICE_ID " + marker,
+                      json.dumps({"API_TOKEN": marker})):
+            with self.subTest(kind=value[:3]), mock.patch.object(contribute, "github") as api:
+                output = io.StringIO()
+                with contextlib.redirect_stdout(output):
+                    rc = contribute.main(["submit", *self.args(), "--validation", value,
+                                          "--expected-id", "old", "--authorized"])
+                self.assertEqual(1, rc)
+                self.assertIn("possible secret", output.getvalue())
+                self.assertNotIn(marker, output.getvalue())
+                api.assert_not_called()
+
+    def test_share_only_configuration_template_and_ignore_rule(self):
+        marker = "synthetic-private"
+        (self.new / "settings.json").write_text(marker, encoding="utf-8")
+        (self.new / ".env").write_text(marker, encoding="utf-8")
+        (self.new / ".gitignore").write_text("/settings.json\n", encoding="utf-8")
+        sample = self.new / "settings.example.json"
+        args = ("new", "--file", "SKILL.md", "--file", "README.md", "--file", ".gitignore",
+                "--file", sample.name)
+        sample.write_text(json.dumps({"env": {"APP_HOST": marker}}, indent=2) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ERROR, "private-example-value") as caught:
+            self.preview(*args)
+        self.assertNotIn(marker, str(caught.exception))
+        sample.write_text(json.dumps({"env": {"APP_HOST": "<host>"}}, indent=2) + "\n", encoding="utf-8")
+        plan, changes = self.preview(*args)
+        self.assertEqual(set(plan["files"]), {"SKILL.md", "README.md", ".gitignore", sample.name})
+        self.assertNotIn(marker, json.dumps([plan, changes]))
 
     def test_failed_style_or_python_blocks_submit_before_network(self):
         for filename, content in [("README.md", "中文。"), ("tests/test_bad.py", "def !bad")]:

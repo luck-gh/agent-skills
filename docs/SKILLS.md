@@ -13,7 +13,7 @@
 | [Office 文档设计 (office-document-design)](#office-document-design) | 按客户规范或个人底稿制作 Word, Excel, PPT 和 PDF, 调整文风和版式. |
 | [任务拆分与编排 (orchestrate-tasks)](#orchestrate-tasks) | 默认当前任务拆给内部 Agent 并统一交付;明确要求时委派,拆成 Codex 任务或迭代. |
 | [UI 设计规范 (personal-ui-style)](#personal-ui-style) | 审查桌面和网页的动态布局、主题与操作，设计、替换和同步品牌 Logo。 |
-| [Windows Codex Shell 诊断 (windows-codex-shell)](#windows-codex-shell) | 排查 Windows 上 Codex 的命令执行、权限和目录链接问题. |
+| [Windows Codex Shell 交互与诊断 (windows-codex-shell)](#windows-codex-shell) | 安排 SSH 或 sudo 人工密码交互,排查 Windows 命令执行、权限和目录链接问题. |
 | [Windows 软件安装与维护 (windows-software-install)](#windows-software-install) | 为 Windows 大型软件规划并执行下载、安装、升级和修复. |
 
 示例中的 `$skill-name` 表示显式调用对应 Skill;请先安装,并将 `<...>` 替换为实际信息.各条目的完整规则以链接的 `SKILL.md` 为准.示例不代表跳过文件覆盖、软件安装或外部操作所需的确认.
@@ -181,7 +181,7 @@
 
 系统安装按 README 接入后,成功检查结果缓存 24 小时,到期后第一次使用已纳管的 Skill 时重新校验并联网.失败不顺延,下次使用再试.发现更新先询问,说“最近不更新,只检查”后继续检查并报告,暂停升级询问.自选磁盘目录保留完整 Git 仓库.手动安装文件后还需核对基线,宿主实际加载的指令和新会话触发情况.无人使用时不会自行定时唤醒.
 
-需要分享时,可以为一个已有 Skill 的改进或自己点名的新 Skill 准备[公开投稿](../new-skills/references/contributing.md).离线预览核对文件差异和测试,只有明确同意公开才会通过本人的 GitHub fork 向公共仓库提 PR.由维护者评估是否采纳.安装和更新权限不包含上传.
+说“加入贡献模式”即可按需获得 GitHub CLI 安装和登录引导,说“退出贡献模式”可停止邀请.可以为单个已有或新增 Skill 准备[公开投稿](../new-skills/references/contributing.md).先审查文件差异和测试,明确同意公开后才会通过本人的 GitHub fork 提 PR,由维护者评估是否采纳.安装和更新权限不包含上传.
 
 [使用说明](../new-skills/README.md) | [Agent 执行规则](../new-skills/SKILL.md)
 
@@ -271,7 +271,9 @@ GOAL 默认位于项目根下的 docs/GOAL.md,显式或项目既定入口优先;
 
 <a id="windows-codex-shell"></a>
 
-## Windows Codex Shell 诊断 (windows-codex-shell)
+## Windows Codex Shell 交互与诊断 (windows-codex-shell)
+
+在 Windows 需要亲自输入 SSH 或 sudo 密码时,使用一个可见 PowerShell 窗口按序显示各目标的角色、主机名和操作.密码只在原生提示中输入.断连后按目标核实状态,不会自动重放整批操作.
 
 诊断已经出现的 helper 异常、外部工具启动失败、sandbox 执行或写入不确定、Git dubious ownership,也可只读核对用户明确指定的 Junction 或 reparse point.不用于普通文件读取或常规 Git 查询,不默认扩大权限或修改系统配置.
 

@@ -6,6 +6,13 @@
 
 调用前由 Agent 按入口确定作用域与授权,工具不读取 settings 或选择作用域.项目级创建,编辑和调试不调用本工具检查或建立用户级发现入口,不修改 `.agents`/`.codex` 链接.只有用户确认项目及 Skill 调试成功并另行授权提升到系统级后,才核对目标与冲突,按本流程接入;不能把项目修改授权或 validator 通过转换成 `--authorized`.普通已有系统级安装仍按原授权边界处理.
 
+## Personal creation
+
+1. **先查原状.** 按[本机设置](local-settings.md)解析所需根目录的实际位置.初始化前用 `lstat` 检查 `physical_root/<name>`.若需异根接入,同时检查 `usage_root/<name>`,已有链接须解析最终目标.只有明确不存在才算空位.遇到实体位置是链接或非目录,入口为普通文件或目录,断链,其他指向或状态不明,立即停止并报告,不覆盖.先查入口才能识别指向待建实体的断链,建完再查会把它误判为正常链接.
+2. **只建一个实体.** 直接写入 `physical_root/<name>`.如需 initializer,将其父目录参数指定为 `physical_root`.已有同名实体仅在确认属于本次 Skill 时复用,不重新初始化或覆盖,归属不明则停止.不可写时报告具体路径和错误,绝不把 `usage_root` 当作源码默认值或失败回退位置,不复制第二份.仅建源码时完成实体验收即止.
+3. **同轮接入.** 实体验收通过后,同根直接用实体,不建自链接.异根对上述两个同名路径执行下方 `inspect`.读取状态,精确匹配直接复用,只有 `absent` 才凭本次个人新建授权执行 `ensure --authorized`.冲突或权限受限时停止接入,不改已有入口.
+4. **从入口验收.** 无论新建还是复用,严格解析 `usage_root/<name>` 的最终目标并与实体路径比对.一致后从入口回读 `SKILL.md` 和实体中存在的 `agents/openai.yaml`,核对名称,内容和展示名.全部符合才报告“接入已验证”.接入或回读失败时报告“源码已建,入口未接通”及原因,保留实体.文件系统验收不证明宿主已刷新.
+
 ## Inspect
 
 ```text
@@ -15,7 +22,7 @@ python -X utf8 -B scripts/ensure_skill_entry.py inspect --physical-dir <physical
 1. 在任何 `resolve` 或 validator 调用前,用 `lstat` 要求 physical dir 是真实目录并拒绝 symlink,Junction 和其他 reparse point.Entry parent 必须存在;目标平台声明 validator 时还要求 validator 文件存在.
 2. 要求 physical dir 与 entry 使用相同的 skill 名,且两条路径不重叠.
 3. 只在调用方提供 `--validator` 时对 physical skill 运行一次平台验证.
-4. Entry 不存在时报告 `absent`;现有 symlink 或 Junction 解析后精确指向 physical dir 时报告 `exact`;其他状态报告冲突.
+4. `inspect` 返回 0 既可能是 `entry is absent` (尚无入口),也可能是 `exact-junction` 或 `exact-symlink` (精确指向该实体).必须读取输出区分两者.非零时按错误处理,不得据此尝试创建.
 
 ## Ensure
 
@@ -28,7 +35,7 @@ python -X utf8 -B scripts/ensure_skill_entry.py ensure --physical-dir <physical-
 - Windows 使用系统 `mklink /J` 创建 Junction.
 - 非 Windows 使用 `os.symlink(..., target_is_directory=True)` 创建目录 symlink.
 - 两个平台都依赖创建原语的 no-clobber 行为,不覆盖既有路径.
-- 创建后只验证一次实际 target.验证失败时报告现场,不自动删除或替换路径.
+- 工具创建后验证一次实际 target.验证失败时报告现场,不自动删除或替换路径.接入验收仍须从入口回读.
 
 这些检查覆盖输入契约,写入授权,no-clobber 和可观察输出.不要增加 staging tree,handle-bound publication,重复 quick validation 或针对未复现竞态的自定义文件系统协议.
 

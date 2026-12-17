@@ -21,10 +21,14 @@ Codex 用户级目录为 `$HOME/.agents/skills`,Windows 为 `%USERPROFILE%\.agen
 ## 创建和改进示例
 
 ```text
-使用 $new-skills,在当前获准目录创建 summarize-build-errors Skill,用于从我提供的编译错误中定位根因和下一步检查.不运行构建或自动修改代码.先核对近邻能力,交付入口、必要引用和用户 README,完成 Codex 与内容验收,不提交 Git.
+使用 $new-skills,帮我新建一个个人 Skill summarize-build-errors,用于从我提供的编译错误中定位根因和下一步检查.不运行构建或自动修改代码,不提交 Git.
 ```
 
-使用已发布的 Skill 时,项目自身的约定和经验保存在项目中.维护者在自己的源码中吸收可复用的改进,验收后再发布;使用者按原有更新流程选择是否安装.维护者可直接修规则或工具,仅在后来者仍需知道原因或适用条件时补充到相应分支或维护文档.
+这样提出个人新建请求,同一轮就会创建源码并验证同名发现入口,无需再说“安装”.若只想保留源码,请明确说“只建源码,不接入”.个人新建不会自动安装分发包,接入更新检查或发布.
+
+对排障或多工具协作这类任务,创建时就说明遇到哪些反馈要复查.例如同样的报错再次出现,先核对执行者是否漏做已有检查.若证据表明缺少一个适用分支,在授权的源码中补齐并复验原问题和不应触发的情形.固定格式转换无需额外的经验记录.
+
+项目的业务和交付约定留在对应规范.项目 Skill 可以直接在项目内改进.只有分发副本时,报告脱敏后的问题和证据,由维护者修订源码.使用者按原有更新流程选择是否安装.
 
 真实问题驱动的修改:
 
@@ -50,7 +54,13 @@ Codex 用户级目录为 `$HOME/.agents/skills`,Windows 为 `%USERPROFILE%\.agen
 
 ## 把改进或新 Skill 投稿给社区
 
-可以投稿一个已有 Skill 的改进,也可以分享自己新建的 Skill.安装,普通调用和更新检查不会上传本机改动.每个新 Skill 由你决定是否公开.已有 Skill 也只在明确授权范围内投稿.
+自建 Skill 通过验收且适合公开时,你会看到一次邀请.
+
+> 是否加入贡献模式？贡献模式可使用 GitHub 同步 skills
+
+同意后,Agent 会按需引导你安装 [GitHub CLI](https://cli.github.com/) 和登录 GitHub.选择只记在本机,随时可以说“退出贡献模式”.公开 Skill 的安装和更新无需 GitHub CLI 或 GitHub 账号.
+
+你可以分享自建 Skill 或改进已有 Skill.Agent 先审查你选定的内容,通过后在你授权的范围内自动提 PR.加入模式不会自动上传本机文件.
 
 ```text
 请使用 new-skills,只在本地预览我对 <Skill 目录> 的改进.对照 <公开仓库本地 clone> 的 origin/main,检查拟提交的差异,用例和隐私.不要联网或提交.
@@ -64,13 +74,15 @@ Codex 用户级目录为 `$HOME/.agents/skills`,Windows 为 `%USERPROFILE%\.agen
 我确认本次预览中 <Skill 名> 的内容可以公开.授权使用我的 GitHub 账号 <login> 创建或复用个人公开 fork,提交本次已核对的文件,并向 luck-gh/agent-skills 提一个 PR.范围不变时无需逐步询问.不要合并或修改本地安装.
 ```
 
-预览读取本地公开仓库和选中的文件,只在临时目录重建候选包.需要 Git,Python 和 PyYAML.如果你只有 CLI 安装目录,可以授权 Agent 另取公开仓库作为对照.支持 UTF-8 文本和明确选中的 assets/ 二进制资源,后者还需人工审查文件及元数据.正式提交需要已登录的 GitHub CLI.工具会核对账号和基线,复验内容后才提交.文件,提交身份和 PR 说明在公开 fork 或 PR 中对外可见.请先清除个人或项目私有资料,确认有权分享.详见[投稿流程](references/contributing.md).
+离线预览用 Git,Python 和 PyYAML 在临时目录重建候选包.只有安装目录时,可以授权 Agent 另取公开仓库作为对照.支持 UTF-8 文本和明确选中的 assets/ 二进制资源,后者还需人工审查文件及元数据.正式提交会核对账号和基线并复验内容.文件,提交身份和 PR 说明在公开 fork 或 PR 中对外可见.请先清除个人或项目私有资料,确认有权分享.详见[投稿流程](references/contributing.md).
 
 公开仓库会检查 PR,由维护者评估是否采纳.返回链接表示已建或找到 PR,后续以维护者的决定和发布说明为准.投稿不会改变安装基线或解锁本地修改的覆盖保护.
 
 ## 设置,依赖与输出
 
-系统级任务的当轮明确物理目录和使用目录优先;已有信息足够时不强制补配置.只有明确要求保存系统级默认值或缺少必要路径时,才按[设置合同](references/local-settings.md)使用同级 `settings.json`,字段仅为 `physical_root` 与 `usage_root`.两者相同时直接安装,不同才在授权内按宿主约定创建入口.项目级不使用这些默认值.参见[安全示例](settings.example.json);设置不是修改文件或链接的额外授权.
+新建 Skill 时,包内文件用相对路径.个人目录,内部地址和非敏感环境参数按需放在该 Skill 自己的 `settings.json` 中,由同级 `.gitignore` 忽略.例如公开的 `settings.example.json` 只提供 `<project-root>` 和所需变量名.密钥由凭据库或运行环境提供.创建和投稿都要做[隐私检查](references/validation-contract.md#privacy),请勿把配置原文复制到示例,测试或 PR 中.
+
+新建本机个人 Skill 时,按[设置合同](references/local-settings.md)直接沿用 `new-skills` 实体目录内 `settings.json` 的有效配置.只在 `physical_root/<name>` 创建实体,从 `usage_root/<name>` 接入并回读.同根直接使用实体,异根在 Windows 上创建同名目录联接.正确链接直接复用,冲突保留并报告.明确指定的路径优先,仅询问缺失的必要路径,不自动保存.项目级不使用这些默认值.参见[安全示例](settings.example.json).
 
 脚本基线为 CPython 3.12 / Windows x64.通用 validator 需要 PyYAML 6.0.2,精确来源,许可与 artifact hash 见[验收合同](references/validation-contract.md);其余工具按实际分支使用标准库,系统链接能力,Git 或受约束的 skills CLI.平台 initializer/validator 由目标平台提供,不假设每个宿主都自带 Codex 工具.不要求运行第三方 Skill 来改进本 Skill.
 
