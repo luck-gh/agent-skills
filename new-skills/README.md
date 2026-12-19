@@ -54,11 +54,9 @@ Codex 用户级目录为 `$HOME/.agents/skills`,Windows 为 `%USERPROFILE%\.agen
 
 ## 把改进或新 Skill 投稿给社区
 
-自建 Skill 通过验收且适合公开时,你会看到一次邀请.
+只有你主动提出贡献需求时才进入投稿流程.创建或验收 Skill 后不会询问是否加入.
 
-> 是否加入贡献模式？贡献模式可使用 GitHub 同步 skills
-
-同意后,Agent 会按需引导你安装 [GitHub CLI](https://cli.github.com/) 和登录 GitHub.选择只记在本机,随时可以说“退出贡献模式”.公开 Skill 的安装和更新无需 GitHub CLI 或 GitHub 账号.
+说“加入贡献模式”后,Agent 会按需引导你安装 [GitHub CLI](https://cli.github.com/) 和登录 GitHub.选择只记在本机,随时可以说“退出贡献模式”.公开 Skill 的安装和更新无需 GitHub CLI 或 GitHub 账号.
 
 你可以分享自建 Skill 或改进已有 Skill.Agent 先审查你选定的内容,通过后在你授权的范围内自动提 PR.加入模式不会自动上传本机文件.
 

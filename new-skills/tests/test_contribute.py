@@ -37,12 +37,11 @@ class ContributionModeTests(unittest.TestCase):
             self.assertEqual(expected, contribute.main(["mode", *args]))
         return json.loads(output.getvalue())
 
-    def test_choice_is_local_and_an_unanswered_prompt_writes_nothing(self):
+    def test_mode_query_returns_only_local_state_without_prompt(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(
             os, "environ", {"LOCALAPPDATA": root, "XDG_STATE_HOME": root}
         ), mock.patch.object(subprocess, "run", side_effect=AssertionError("unexpected external command")):
-            self.assertEqual({"mode": "undecided", "prompt": "是否加入贡献模式？贡献模式可使用 GitHub 同步 skills"},
-                             self.mode())
+            self.assertEqual({"mode": "undecided"}, self.mode())
             self.assertEqual([], list(Path(root).iterdir()))
             for choice in ("disabled", "enabled", "disabled"):
                 self.assertEqual({"mode": choice}, self.mode("--set", choice))

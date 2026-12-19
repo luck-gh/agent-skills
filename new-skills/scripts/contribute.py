@@ -53,7 +53,7 @@ def contribution_mode(choice: str | None) -> dict:
         try:
             choice = path.read_text(encoding="utf-8").strip()
         except FileNotFoundError:
-            return {"mode": "undecided", "prompt": "是否加入贡献模式？贡献模式可使用 GitHub 同步 skills"}
+            return {"mode": "undecided"}
         if choice not in ("enabled", "disabled"):
             raise ContributionError(f"invalid contribution mode: {path}")
     else:

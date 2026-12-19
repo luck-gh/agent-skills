@@ -1,6 +1,6 @@
 # 按需选择模型
 
-仅在内部自动选模,模型方案或能力复评时读取;模型名称与候选映射只在 [model-routing.json](model-routing.json).任务运行时只读配置,以后换模型改 JSON,不在 Markdown,metadata 或固定启动词复制具体型号.
+仅在宿主允许的自动选模,模型方案或能力复评时读取;模型名称与候选映射只在 [model-routing.json](model-routing.json).任务运行时只读配置,以后换模型改 JSON,不在 Markdown,metadata 或固定启动词复制具体型号.
 
 ## 选择次序
 

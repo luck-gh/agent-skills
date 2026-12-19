@@ -6,12 +6,9 @@
 
 ## 贡献模式
 
-在可信的 new-skills 目录运行 `python -I -X utf8 -B scripts/contribute.py mode`.查询设置时只报告当前选择.入口规定的邀请时机若返回 `undecided`,只显示 `prompt` 原文,不附安装教程.
+用户主动查询偏好时,在可信的 new-skills 目录运行 `python -I -X utf8 -B scripts/contribute.py mode`.只报告当前选择,`undecided` 表示尚未设置,不提示加入.
 
-> 是否加入贡献模式？贡献模式可使用 GitHub 同步 skills
-
-- 同意加入才运行 `mode --set enabled`,然后引导完成下方准备.明确拒绝或退出用 `mode --set disabled`,不再邀请,不注销账号.未答复不写入,不追问.用户直接要求加入或退出时按其选择执行.已加入不重复邀请,用户只要求一次投稿时不改长期偏好.
-- 该选择只保存在本机用户状态目录的 `new-skills/contribution-mode` 文件中.Windows 用 `%LOCALAPPDATA%`,其他平台用 `${XDG_STATE_HOME:-~/.local/state}`.只记意愿,不保存账号或凭据.加入后可审查本次选定的 Skill,每次公开范围仍按下节核对.不后台同步,不扫描其他 Skill.
+- 用户明确要求加入时运行 `mode --set enabled`,按需引导完成下方准备.要求退出时用 `mode --set disabled`,不注销账号.偏好不触发投稿审查.用户只要求一次预览或投稿时不改长期偏好.
 - 仅在同意加入或已授权投稿后检查 `gh --version`.缺少时按当前平台引导用户从 [GitHub CLI 官网](https://cli.github.com/) 安装.Windows 可用 `winget install --id GitHub.cli --source winget`,安装后重开终端验证.已有可用安装直接复用.
 - 用 `gh auth status --hostname github.com --active` 检查登录.未登录时引导本人在自己的终端运行 [浏览器登录](https://cli.github.com/manual/gh_auth_login) 命令 `gh auth login --hostname github.com --web --skip-ssh-key`.没有账号可先在 GitHub 注册.不索取密码,验证码或令牌.用 `gh api user --hostname github.com --jq .login` 核对实际账号,不擅自切换.取消或失败时保留本地成果,不上传.公开安装,更新和离线预览均不要求登录 GitHub.
 

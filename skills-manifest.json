@@ -1,6 +1,6 @@
 {
-  "content_sha256": "c4f960d621f2a0a7dcceca4166942e763634ece61cf3af6ef755cee5067443cd",
-  "generated_at": "2026-12-17T10:45:28Z",
+  "content_sha256": "fe2067736eae3a7ae78ed78b708fa8ea20c0d12a0dc1b48471bd47a04d7f4f3c",
+  "generated_at": "2026-12-19T08:01:36Z",
   "repository": "luck-gh/agent-skills",
   "schema_version": 1,
   "skills": {
@@ -999,7 +999,7 @@
       "path": "markdown-note-format"
     },
     "new-skills": {
-      "content_sha256": "b27d5a027f712e8faf7c9b3ae1f851ffec9a47908870a7d34397220e90952f83",
+      "content_sha256": "2aa6ee6767d003be9a3fa5a24b5103030db234ae3e840e68184b8f162cb46ec3",
       "files": [
         {
           "path": ".gitignore",
@@ -1011,11 +1011,11 @@
         },
         {
           "path": "README.md",
-          "sha256": "fa5f3a42da3833c68b4d55676e7d9fa29d91ac12ed72e1e81d9d2a0ffc77dd9d"
+          "sha256": "9b89964ba6e470a70fafd1e78cbaf6c7c23cb3bed297b72a3a54d0b18d71668d"
         },
         {
           "path": "SKILL.md",
-          "sha256": "e559d01dc98a74b40f8180745cf92596a8671a25195662e7006638c78d57fbf7"
+          "sha256": "bac245a126840a7a6cef473f1a39045093e0503a4782fb2f28998c677425b01b"
         },
         {
           "path": "agents/openai.yaml",
@@ -1023,7 +1023,7 @@
         },
         {
           "path": "references/contributing.md",
-          "sha256": "edb863dee510e933a1d1f4619438966dbc36d9168b3e04456cabcc66708675a9"
+          "sha256": "1e1ff9a495631db90eef2a9186fabdb7b83fe227616651949a88f3dbfd754248"
         },
         {
           "path": "references/junction-safety.md",
@@ -1051,7 +1051,7 @@
         },
         {
           "path": "scripts/contribute.py",
-          "sha256": "73051c490d6590c8a419f10e681d39749fc085bef4e1235c173b6dc424c2a70b"
+          "sha256": "8b88fe67559d02fcf402ca82f40b6183688e6f64565a87280a6f65347966d22b"
         },
         {
           "path": "scripts/ensure_skill_entry.py",
@@ -1075,7 +1075,7 @@
         },
         {
           "path": "tests/test_contribute.py",
-          "sha256": "01bf512c1bb0ee8354084d543c057613e3a9a5a7d71e2f2b95a42fff3e8128de"
+          "sha256": "a1dd866e949f7e5d929b11be0bc5a204b92e0ea7597863de32c83894071c2cd4"
         },
         {
           "path": "tests/test_manage_updates.py",
@@ -1143,15 +1143,15 @@
       "path": "office-document-design"
     },
     "orchestrate-tasks": {
-      "content_sha256": "ad5d593c0c19b76983f472445268bdeabac6728b8ef0cd3989e74a0005d76a35",
+      "content_sha256": "9aa94c024d4b4aaf2be7b45f91f4a55416fa28674e65e7e7d4ece0f41611dd72",
       "files": [
         {
           "path": "README.md",
-          "sha256": "4d294e0a373c3a3f7f789368778c2ea945fb15fbcef70ed1f9210f35c2e82dc6"
+          "sha256": "b6ca8e910fc113428874535b911b69d95abe0731ac3715db990dbb2ca822121b"
         },
         {
           "path": "SKILL.md",
-          "sha256": "f2912573490ce1f97f73159239decdbd78d1c07af2ddc05bbbbcf59a090ed236"
+          "sha256": "4c0537ed6ce60d72089a0d49db93326eb954d1c0bf964589194154fa7aadfc84"
         },
         {
           "path": "agents/openai.yaml",
@@ -1171,15 +1171,15 @@
         },
         {
           "path": "references/model-selection.md",
-          "sha256": "eba7a79e9ad9677cd38a0e3e8744f0034e544bed3db569d40f1e56821152eb42"
+          "sha256": "4a482209de999b680e2cf458741e92d26f50c27a2040f156c6517fbdc55326f4"
         },
         {
           "path": "references/new-task-callbacks.md",
-          "sha256": "39f94cae859574c6a2e735e2cb35b039c62e1f40b3652a140e5e373bf8e8ef8f"
+          "sha256": "75d47522745d1542b334536403d62236f7b4673a445a13094f5dca9ac0903e21"
         },
         {
           "path": "references/new-tasks.md",
-          "sha256": "3b8aa7084696fb4fabdf431d85a2ba26a3ccca3458ec4852c52b2d595bd6b3e3"
+          "sha256": "a4c980e699e7ff76885f37ee3101bf16a9c645061d8324bc7bb67e4df418f1e1"
         },
         {
           "path": "references/subagents.md",
@@ -1187,7 +1187,7 @@
         },
         {
           "path": "tests/behavior-cases.md",
-          "sha256": "70a6fb6293a57333e7cfad8b90e8f53bf325877093946f9b9d159c8ebe73f544"
+          "sha256": "d630a22b2f5e407beb07066b15bd9833be3f813ef5c3aa0039162d9c90c370e1"
         },
         {
           "path": "tests/test_model_routing.py",
@@ -1383,5 +1383,5 @@
       "path": "windows-software-install"
     }
   },
-  "snapshot_id": "20261217T104528Z-c4f960d621f2a0a7"
+  "snapshot_id": "20261219T080136Z-fe2067736eae3a7a"
 }
